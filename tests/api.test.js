@@ -78,3 +78,26 @@ test("admin: add a film, put it on, set times, refund a booking", async () => {
   assert.equal((await call("POST", `/api/admin/orders/${c.body.orderId}/refund`, {}, "admin")).status, 409);
   assert.equal((await call("POST", "/api/staff/scan", { code: r.body.tickets[0].code, force: true }, "crew")).body.result, "bad", "refunded ticket no longer admits");
 });
+
+test("every ticket code is unique and admits exactly once, even if scanned at the same moment", async () => {
+  const sch = (await call("GET", "/api/schedule?cinema=tr&days=3")).body.showtimes.filter((s) => !s.past && s.free > 20);
+  const codes = [];
+  for (const [i, st] of sch.slice(0, 3).entries()) {
+    const h = await call("POST", "/api/holds", { showtimeId: st.id, seats: ["C3", "C4", "C5"] });
+    assert.equal(h.status, 200);
+    const c = await call("POST", "/api/checkout", { holdId: h.body.holdId, name: "Uniq " + i, age: 30, email: `u${i}@example.com`, method: "card" });
+    await sleep(2800);
+    const o = (await call("GET", `/api/orders/${c.body.orderId}?t=${c.body.token}`)).body; assert.equal(o.status, "paid");
+    codes.push(...o.tickets.map((t) => t.code));
+  }
+  assert.equal(codes.length, 9); assert.equal(new Set(codes).size, 9, "no two tickets share a code");
+  await call("POST", "/api/staff/login", { pin: "1111" }, "crew");
+  // 12 gates scan the same ticket simultaneously: one admits, the rest are told it's already been used
+  const res = await Promise.all(Array.from({ length: 12 }, () => call("POST", "/api/staff/scan", { code: codes[0], force: true }, "crew")));
+  assert.equal(res.filter((r) => r.body.result === "ok").length, 1);
+  assert.equal(res.filter((r) => r.body.result === "dup").length, 11);
+  // the other seats on the same booking are still valid on their own
+  assert.equal((await call("POST", "/api/staff/scan", { code: codes[1], force: true }, "crew")).body.result, "ok");
+  // an edited code (different seat, same signature) is rejected
+  assert.equal((await call("POST", "/api/staff/scan", { code: codes[2].replace(/-C5-/, "-C6-") }, "crew")).body.result, "bad");
+});

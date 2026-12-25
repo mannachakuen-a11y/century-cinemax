@@ -179,7 +179,7 @@ route("GET", "/api/staff/me", (req) => ({ staff: !!session(req, "staff") }));
 route("POST", "/api/staff/scan", (req, q, p, body) => {
   if (!session(req, "staff")) throw new U.HttpError(401, "Crew sign-in needed");
   const raw = String(body.code || "").trim().toUpperCase(), code = BK.codeOk(raw);
-  if (!code) return { result: "bad", code: raw };
+  if (!code) { U.rateLimit("badscan:" + ip(req), 60, 10 * 60e3); return { result: "bad", code: raw }; } // slows down anyone guessing codes
   const t = one("SELECT t.*, o.status ostatus, o.film, o.cinema, o.screen, o.date, o.time, o.fmt, o.name, o.age FROM tickets t JOIN orders o ON o.id=t.order_id WHERE t.code=?", code);
   if (!t || t.ostatus !== "paid") return { result: "bad", code };
   const info = { code, film: t.film, cinema: t.cinema, screen: t.screen, date: t.date, time: t.time, fmt: t.fmt, seat: t.seat, type: t.type, name: t.name, age: t.age };
