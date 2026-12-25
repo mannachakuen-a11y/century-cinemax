@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<script>try{if(localStorage.getItem("cc_theme")==="light")document.documentElement.classList.add("light")}catch(e){}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Century Cinemax — Redesign Concept</title>
@@ -1028,6 +1029,8 @@ header.ddon{background:rgba(0,0,0,.92)}
 .ac-sign{margin-top:6px}
 .ac-sign+.ac-head{margin-top:34px}
 </style>
+<style>.th-moon{display:none}html.light .th-sun{display:none}html.light .th-moon{display:block}#themeBtn .i{fill:none;stroke:currentColor;stroke-width:1.7}@media (max-width:640px){#themeBtn{display:none}}</style>
+<style id="lightcss">/*__LIGHT__*/</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1050,6 +1053,7 @@ header.ddon{background:rgba(0,0,0,.92)}
   <a href="#top" class="lg-a"><img class="logo" id="logoImg" alt="Century Cinemax"></a>
   <nav class="hnav"><a href="#" data-tab="home" data-dd="home">Home</a><a href="#" data-tab="explore" data-dd="explore">Explore</a><a href="#" data-tab="history" data-dd="history">History</a><a href="#" data-tab="account" data-dd="account">Account</a></nav>
   <button class="cpill" id="sitePick" data-dd="cinema" aria-label="Choose cinema"><span id="siteName">Garden City</span><svg class="i"><use href="#i-down"/></svg></button>
+  <button class="sbtn" id="themeBtn" aria-label="Switch to light mode" title="Light / dark mode"><svg class="i th-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg><svg class="i th-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/></svg></button>
   <button class="sbtn" id="searchBtn" data-dd="search" aria-label="Search films"><svg class="i"><use href="#i-search"/></svg></button>
   <button class="sbtn" id="profBtn" data-dd="account" aria-label="Account"><svg class="i"><use href="#i-user"/></svg></button>
   <button class="mbtn" id="menuBtn">Menu</button>
@@ -1462,11 +1466,13 @@ function openProf(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#p
    <div class="co-sec" id="acRem"><span class="mk">Reminders</span>${rem.length?`<div class="ac-rem">${rem.map(k=>`<div><button class="th" data-soon="${k}">${m(srcs(k),F[k].c,"")}</button><span><b>${F[k].t}</b><small>${dShort(relD(k))}${F[k].fm?" · "+F[k].fm:""}</small></span><button class="x" data-unrem="${k}" aria-label="Remove">${ico("x")}</button></div>`).join("")}</div>`:`<p class="pf-empty">Tap “Remind me” on any Coming Soon film.</p>`}</div>
    <div class="co-sec"><span class="mk">Settings</span>
      ${tg("book","Booking emails","QR tickets and receipts")}${tg("soon","Coming soon alerts","The week a reminded film opens")}${tg("offers","Offers & news","Discount days and premieres")}
+     <div class="ac-row stat"><span><b>Appearance</b><small>Dark is the default</small></span><span class="ac-seg"><button data-theme="dark" aria-pressed="${theme()==="dark"}">Dark</button><button data-theme="light" aria-pressed="${theme()==="light"}">Light</button></span></div>
      <div class="ac-row stat"><span><b>Seat preference</b><small>We'll suggest these first</small></span><span class="ac-seg">${["front","middle","back"].map(x=>`<button data-seat="${x}" aria-pressed="${x===seat}">${x[0].toUpperCase()+x.slice(1)}</button>`).join("")}</span></div></div>
    <div class="co-sec"><span class="mk">Help</span><div class="ac-links"><button data-toast2="Help centre — next pass">Help centre</button><button data-toast2="Terms — next pass">Terms</button><button data-toast2="Privacy — next pass">Privacy</button></div>
      ${API!==null&&!ME?"":`<button class="ac-out" id="acOut">${ME?"Sign out":"Clear saved details"}</button>`}</div>`;
   $("#pfSave").onclick=()=>{saveProf({name:$("#pName").value.trim(),age:$("#pAge").value.replace(/\D/g,""),email:$("#pEmail").value.trim(),phone:$("#pPhone").value.trim()});toast("Saved");openProf();paintAv()};
   $$("#pfIn [data-tg]").forEach(b=>b.onclick=()=>{st[b.dataset.tg]=!st[b.dataset.tg];saveProf({notif:st});b.querySelector(".sw").classList.toggle("on",st[b.dataset.tg])});
+  $$("#pfIn [data-theme]").forEach(b=>b.onclick=()=>setTheme(b.dataset.theme));
   $$("#pfIn [data-seat]").forEach(b=>b.onclick=()=>{saveProf({seat:b.dataset.seat});$$("#pfIn [data-seat]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
   $$("#pfIn [data-pay]").forEach(b=>b.onclick=()=>{saveProf({pay:b.dataset.pay});$$("#pfIn [data-pay]").forEach(x=>x.setAttribute("aria-checked",x===b))});
   $$("#pfIn [data-unrem]").forEach(b=>b.onclick=()=>{setReminders(reminders().filter(x=>x!==b.dataset.unrem));openProf()});
@@ -1625,6 +1631,13 @@ function openInfo(key){const d=INFO[key],pg=$("#info");if(!d)return;closeMenu();
   pg.onscroll=()=>pg.classList.toggle("sc",pg.scrollTop>120);if(!pg.classList.contains("on"))openPage("#info");pg.scrollTop=0}
 document.addEventListener("click",e=>{const a=e.target.closest("[data-pg]");if(!a)return;e.preventDefault();openInfo(a.dataset.pg)});
 
+/* ===== light / dark mode (dark is the default) ===== */
+const theme=()=>document.documentElement.classList.contains("light")?"light":"dark";
+function setTheme(t){document.documentElement.classList.toggle("light",t==="light");try{localStorage.setItem("cc_theme",t)}catch(e){}
+  const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==="light"?"#ffffff":"#000000";
+  $("#themeBtn").setAttribute("aria-label",t==="light"?"Switch to dark mode":"Switch to light mode");$$("[data-theme]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.theme===t))}
+$("#themeBtn").onclick=()=>{setTheme(theme()==="light"?"dark":"light");toast(theme()==="light"?"Light mode":"Dark mode")};
+setTheme(theme());
 /* ===== tabs: Home · Explore · History · Account (Instagram-style bar) ===== */
 function setBN(k){$$("#bnav button,.hnav a").forEach(b=>b.classList.toggle("on",(b.dataset.bn||b.dataset.tab)===k))}
 function goTab(k){

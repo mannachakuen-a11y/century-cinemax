@@ -8,6 +8,8 @@ const b64 = (f, type) => `data:${type};base64,` + fs.readFileSync(f).toString("b
 const list = (dir) => fs.readdirSync(R(dir)).filter((f) => /\.(jpe?g|png)$/i.test(f)).sort();
 
 let tpl = fs.readFileSync(R("src", "index.template.html"), "utf8");
+// light theme generated from the dark CSS
+{ const css = (tpl.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || ""; tpl = tpl.replace("/*__LIGHT__*/", require("./theme.js").lightCSS(css)); }
 
 // 1) shared catalog for the server, read from the frontend's DATA block
 const a = tpl.indexOf("/* ===== DATA"), bEnd = tpl.indexOf("\n", tpl.indexOf("const PRICE=")) + 1;
