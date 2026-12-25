@@ -37,7 +37,7 @@ fs.mkdirSync(R("public"), { recursive: true });
 // poster URLs for the admin panel
 if (!INLINE) { catalog.posters = {}; Object.entries(catalog.films).forEach(([k, f]) => { if (f.p && filmsImg[f.p]) catalog.posters[k] = filmsImg[f.p]; else if (k === "avengers" && posters[0]) catalog.posters[k] = posters[0]; }); fs.writeFileSync(R("server", "catalog.json"), JSON.stringify(catalog, null, 1)); }
 // admin panel
-if (!INLINE) fs.copyFileSync(R("src", "admin.html"), R("public", "admin.html"));
+if (!INLINE) { fs.copyFileSync(R("src", "admin.html"), R("public", "admin.html")); fs.copyFileSync(R("assets", "century-cinemax-logo.png"), R("public", "logo.png")); }
 // 3) favicon + home-screen icons
 let icons;
 if (INLINE) {
