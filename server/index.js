@@ -209,7 +209,7 @@ function serveStatic(req, res, pathname) {
   let f = pathname === "/" || pathname === "/scan" ? "/index.html" : pathname;
   const file = path.normalize(path.join(PUB, f));
   if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return false;
-  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json" }[path.extname(file)] || "application/octet-stream";
+  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" }[path.extname(file)] || "application/octet-stream";
   const st = fs.statSync(file), key = file + st.mtimeMs;
   let e = cache.get(key); if (!e) { const buf = fs.readFileSync(file); e = { buf, gz: /^(text|application\/json|image\/svg)/.test(type) ? zlib.gzipSync(buf, { level: 6 }) : null, etag: '"' + crypto.createHash("sha1").update(buf).digest("hex").slice(0, 16) + '"' }; cache.set(key, e); }
   if (req.headers["if-none-match"] === e.etag) { res.writeHead(304); res.end(); return true; }

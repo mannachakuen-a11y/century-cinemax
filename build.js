@@ -32,7 +32,18 @@ const logo = b64(R("assets", "century-cinemax-logo.png"), "image/png");
 const posters = list("assets/posters-doomsday").map((f) => img("posters-doomsday", f));
 const filmsImg = {}; list("assets/posters-films").forEach((f) => (filmsImg[f.replace(/\.\w+$/, "")] = img("posters-films", f)));
 const cinemas = {}; list("assets/cinemas").forEach((f) => (cinemas[f.replace(/\.\w+$/, "")] = img("cinemas", f)));
-const out = tpl.replace("__LOGO__", logo).replace("__POSTERS__", JSON.stringify(posters)).replace("__FILMS__", JSON.stringify(filmsImg)).replace("__CINEMAS__", JSON.stringify(cinemas));
+let out = tpl.replace("__LOGO__", logo).replace("__POSTERS__", JSON.stringify(posters)).replace("__FILMS__", JSON.stringify(filmsImg)).replace("__CINEMAS__", JSON.stringify(cinemas));
 fs.mkdirSync(R("public"), { recursive: true });
+// 3) favicon + home-screen icons
+let icons;
+if (INLINE) {
+  icons = `<link rel="icon" type="image/png" href="${b64(R("assets", "icons", "favicon-32.png"), "image/png")}"><link rel="apple-touch-icon" href="${b64(R("assets", "icons", "apple-touch-icon.png"), "image/png")}">`;
+} else {
+  for (const f of fs.readdirSync(R("assets", "icons"))) fs.copyFileSync(R("assets", "icons", f), R("public", f));
+  fs.writeFileSync(R("public", "site.webmanifest"), JSON.stringify({ name: "Century Cinemax", short_name: "Cinemax", start_url: "/", display: "standalone", background_color: "#000000", theme_color: "#000000",
+    icons: [{ src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any maskable" }, { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any maskable" }] }, null, 1));
+  icons = `<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=${V}"><link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=${V}"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${V}"><link rel="manifest" href="/site.webmanifest">`;
+}
+out = out.replace("<!--__ICONS__-->", icons);
 fs.writeFileSync(R("public", INLINE ? "index.inline.html" : "index.html"), out);
 console.log(`built public/index.html (${(out.length / 1e6).toFixed(2)} MB) and server/catalog.json (${Object.keys(films).length} films, ${catalog.cinemas.length} cinemas)`);
