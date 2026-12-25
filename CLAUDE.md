@@ -25,5 +25,8 @@ Redesign concept of centurycinemax.co.ke (Nairobi) with a working backend. User 
 - Refunds: `booking.refundOrder` (Paystack API, M-Pesa reversal if initiator creds set, else recorded by hand); `needs_refund` auto-refunds where possible.
 - Emails (server/mail.js) embed logo, film banner (`assets/email/<film>.jpg`, 1120×500, generated from posters) and QR codes as inline `cid:` attachments, so they render without the site being reachable.
 
+- Scanner gate: `/api/staff/scan` takes `gate` (cinema id) → `wrongcinema`; `force` admits anyway (still once).
+- Airtel: `payments.airtelPush/airtelQuery`, callback only triggers a status re-check.
+
 ## Not done yet
-- Airtel Money direct integration, real Century showtime/box-office feed, email banners for admin-added films (falls back to no banner).
+- Real Century showtime/box-office feed. Airtel refund endpoint should be confirmed against Airtel's docs for the merchant account.

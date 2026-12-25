@@ -1042,6 +1042,10 @@ header.ddon{background:rgba(0,0,0,.92)}
 .faq summary::after{content:"+";font-stretch:100%;font-weight:400;opacity:.6}
 .faq details[open] summary::after{content:"–"}
 .faq p{margin:10px 0 0;font-size:13px;line-height:1.55;color:rgba(255,255,255,.75);max-width:560px}
+
+.gate{margin:0 0 14px}.gate .ac-seg{flex-wrap:wrap}
+#scan.locked .gate{display:none}
+.sres .tlink{display:inline-block;margin-top:10px}
 </style>
 <style>.th-moon{display:none}html.light .th-sun{display:none}html.light .th-moon{display:block}#themeBtn .i{fill:none;stroke:currentColor;stroke-width:1.7}@media (max-width:640px){#themeBtn{display:none}}</style>
 <style id="lightcss">/*__LIGHT__*/</style>
@@ -1194,6 +1198,7 @@ header.ddon{background:rgba(0,0,0,.92)}
   <div class="topbar"><button class="ib" id="scanX" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button><div class="ttl">Gate scanner · Crew</div><div class="sp"></div></div>
   <div class="scan-in">
     <form class="inp" id="pinForm" style="margin-bottom:14px"><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" placeholder="Crew PIN"><button class="tlink" type="submit">Unlock</button></form>
+    <div class="gate" id="gate"></div>
     <div class="vf"><video id="scanVid" playsinline muted></video><i></i><i></i><i></i><i></i></div>
     <p class="scan-note" id="scanNote"></p>
     <button class="btn g" id="camBtn">Start camera</button>
@@ -2101,7 +2106,7 @@ const F2={phone:"",cnum:"",cname:"",cexp:"",ccvc:""};
 const pmList=()=>CFG.methods?PM.filter(p=>CFG.methods.some(m=>m.id===p.id)):PM;
 function renderPM(){
   if(!pmList().some(p=>p.id===B.method))B.method=pmList()[0].id;
-  $("#pms").innerHTML=(CFG.testMode?`<div class="tmode"><b>Test mode</b> · no real money moves. M-Pesa numbers ending in 000 are declined.</div>`:"")+pmList().map(p=>{const on=B.method===p.id;let fields="";
+  $("#pms").innerHTML=(CFG.testMode?`<div class="tmode"><b>Test mode</b> · no real money moves. phone numbers ending in 000 are declined.</div>`:"")+pmList().map(p=>{const on=B.method===p.id;let fields="";
     if(on&&(p.id==="mpesa"||p.id==="airtel"))fields=`<div class="pf"><div class="inp" id="phoneBox"><span class="pre">+254</span><input id="phone" inputmode="numeric" autocomplete="off" placeholder="712 345 678" maxlength="11" value="${F2.phone}"></div><span class="h">Approve on your phone with your PIN. Never enter it here.</span></div>`;
     if(on&&API!==null&&["card","apple","gpay"].includes(p.id))fields=`<div class="pf"><span class="h">${CFG.testMode?"Test mode: confirms automatically — no card needed.":"You'll finish on Paystack's secure page. Your card details never touch our servers."}</span></div>`;
     else if(on&&p.id==="card")fields=`<div class="pf"><div class="inp" id="cnumBox"><input id="cnum" inputmode="numeric" autocomplete="off" placeholder="Card number" maxlength="19" value="${F2.cnum}"><span id="cbrand"></span></div><div class="inp"><input id="cname" autocomplete="off" placeholder="Name on card" value="${F2.cname}"></div><div class="two"><div class="inp" id="cexpBox"><input id="cexp" inputmode="numeric" autocomplete="off" placeholder="MM / YY" maxlength="5" value="${F2.cexp}"></div><div class="inp"><input id="ccvc" inputmode="numeric" autocomplete="off" placeholder="CVC" maxlength="4" value="${F2.ccvc}"></div></div></div>`;
@@ -2209,7 +2214,7 @@ $("#tkMail").onclick=async()=>{if(API===null||!B.order)return openMail();
 /* ===== crew scanner ===== */
 let scanStream=null,scanLoop=null,lastCode="",lastAt=0;
 async function openScan(){const st=$("#scan");st.classList.add("on");lock();scanStatus("idle");
-  if(API!==null){$("#scanFoot").textContent="Live: every crew phone checks the same ticket list. A ticket admits once.";let ok=false;try{ok=(await api("/api/staff/me")).staff}catch(e){}st.classList.toggle("locked",!ok);if(!ok){setTimeout(()=>$("#pinIn").focus(),100);return}}
+  if(API!==null){$("#scanFoot").textContent="Live: every crew phone checks the same ticket list. A ticket admits once.";let ok=false,me={};try{me=await api("/api/staff/me");ok=me.staff}catch(e){}st.classList.toggle("locked",!ok);paintGate(me.cinemas||CIN.map(c=>({id:c.id,n:c.n})));if(!ok){setTimeout(()=>$("#pinIn").focus(),100);return}}
   scanCount();
   if("BarcodeDetector" in window&&navigator.mediaDevices){$("#scanNote").textContent="Point the camera at a ticket QR."}else{$("#scanNote").textContent="Camera scanning works in Chrome on Android. On this device, type the code below."}}
 function closeScan(){$("#scan").classList.remove("on");stopCam();lock()}
@@ -2223,22 +2228,30 @@ $("#camBtn").onclick=()=>scanStream?stopCam():startCam();
 $("#scanX").onclick=closeScan;
 $("#scanForm").onsubmit=e=>{e.preventDefault();check($("#scanIn").value);$("#scanIn").value=""};
 $("#pinForm").onsubmit=async e=>{e.preventDefault();try{await api("/api/staff/login",{method:"POST",body:{pin:$("#pinIn").value}});$("#pinIn").value="";$("#scan").classList.remove("locked");scanCount();toast("Scanner unlocked")}catch(err){toast(err.message)}};
-async function check(raw){const code=(raw||"").trim().toUpperCase();if(!code)return;const t=Date.now();if(code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
-  if(API!==null){try{const r=await api("/api/staff/scan",{method:"POST",body:{code}});const k=r.film?{film:r.film,scr:r.screen,row:r.seat.replace(/\d+$/,""),seat:r.seat.replace(/^[A-Z]+/,""),name:r.name,age:r.age,date:dispDate(r.date),time:r.time,fmt:r.fmt,admitted:r.admittedAt}:null;
-      scanStatus(r.result==="ok"?"ok":r.result==="dup"?"dup":r.result==="wrongday"?"wd":"bad",code,k);if(r.result==="ok"&&navigator.vibrate)navigator.vibrate(60);scanCount()}
+/* which cinema this gate is at: tickets for other cinemas are flagged */
+let GATE="";try{GATE=localStorage.getItem("cc_gate")||""}catch(e){}
+function paintGate(list){const g=$("#gate");if(!g)return;
+  g.innerHTML=`<span class="mk">This gate is at</span><div class="ac-seg">${list.map(c=>`<button type="button" data-gate="${c.id}" aria-pressed="${GATE===c.id}">${c.n}</button>`).join("")}<button type="button" data-gate="" aria-pressed="${!GATE}">Any</button></div>`;
+  g.querySelectorAll("[data-gate]").forEach(b=>b.onclick=()=>{GATE=b.dataset.gate;try{localStorage.setItem("cc_gate",GATE)}catch(e){}paintGate(list)})}
+async function check(raw,force){const code=(raw||"").trim().toUpperCase();if(!code)return;const t=Date.now();if(!force&&code===lastCode&&t-lastAt<2500)return;lastCode=code;lastAt=t;
+  if(API!==null){try{const r=await api("/api/staff/scan",{method:"POST",body:{code,gate:GATE,force:!!force}});const k=r.film?{film:r.film,scr:r.screen,row:r.seat.replace(/\d+$/,""),seat:r.seat.replace(/^[A-Z]+/,""),name:r.name,age:r.age,date:dispDate(r.date),time:r.time,fmt:r.fmt,admitted:r.admittedAt}:null;
+      if(k){k.cin=r.cinema;k.gate=r.gateName}
+      scanStatus(r.result==="ok"?"ok":r.result==="dup"?"dup":r.result==="wrongday"?"wd":r.result==="wrongcinema"?"wc":"bad",code,k);if(r.result==="ok"&&navigator.vibrate)navigator.vibrate(60);scanCount()}
     catch(e){if(e.status===401){$("#scan").classList.add("locked");toast("Enter the crew PIN")}else toast(e.message)}return}
   const L=ledger(),k=L[code];
   if(!k){scanStatus("bad",code);return}
   if(k.admitted){scanStatus("dup",code,k);return}
   k.admitted=Date.now();saveLedger(L);scanStatus("ok",code,k);scanCount();if(navigator.vibrate)navigator.vibrate(60)}
 function scanCount(){if(API!==null){api("/api/staff/stats").then(r=>$("#scanCount").textContent=`${r.admitted} admitted · ${r.issued} tickets for today`).catch(()=>$("#scanCount").textContent="");return}const L=ledger(),all=Object.values(L);$("#scanCount").textContent=`${all.filter(x=>x.admitted).length} admitted · ${all.length} issued on this device`}
-function scanStatus(kind,code,k){const el=$("#scanRes");el.className="sres "+(kind==="wd"?"dup":kind);
+function scanStatus(kind,code,k){const el=$("#scanRes");el.className="sres "+(kind==="wd"||kind==="wc"?"dup":kind);
   const hhmm=d=>new Date(d).toTimeString().slice(0,5);
   el.innerHTML=kind==="idle"?`<b>Ready</b><small>Scan or type a ticket code</small>`:
    kind==="bad"?`<b>Not valid</b><small>${code} isn't a known ticket</small>`:
-   kind==="wd"?`<b>Wrong day</b><small>${k.film} · ${k.date} · ${k.time} — not today's show</small>`:
+   kind==="wd"?`<b>Wrong day</b><small>${k.film} · ${k.date} · ${k.time} — not today's show</small><button class="tlink" data-force="${code}">Admit anyway</button>`:
+   kind==="wc"?`<b>Wrong cinema</b><small>This ticket is for ${k.cin} (${k.film} · ${k.time}), not ${k.gate}</small><button class="tlink" data-force="${code}">Admit anyway</button>`:
    kind==="dup"?`<b>Already admitted</b><small>${k.film} · Row ${k.row} Seat ${k.seat} · scanned at ${hhmm(k.admitted)}</small>`:
    `<b>Admit 1</b><small>${k.film} · ${k.scr}</small><span class="big">Row ${k.row} · Seat ${k.seat}</span><small>${k.name||""}${k.age?" · Age "+k.age:""}</small><small>${k.date} · ${k.time} · ${k.fmt}</small>`}
+$("#scanRes").addEventListener("click",e=>{const b=e.target.closest("[data-force]");if(b)check(b.dataset.force,true)});
 $("#scanLink").onclick=e=>{e.preventDefault();openScan()};
 $("#tkScan").onclick=()=>{openScan();if(B.codes)$("#scanIn").value=B.codes[0]};
 if(location.hash==="#scan")setTimeout(openScan,300);

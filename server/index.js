@@ -179,15 +179,17 @@ route("POST", "/api/staff/login", (req, q, p, body, res) => {
   res.setHeader("Set-Cookie", newSession(0, "staff", 1)); return { ok: true };
 });
 route("POST", "/api/staff/logout", (req, q, p, body, res) => { const c = U.cookies(req).cc_staff; if (c) run("DELETE FROM sessions WHERE token_hash=?", U.sha256(c)); res.setHeader("Set-Cookie", U.setCookie("cc_staff", "", 0)); return { ok: true }; });
-route("GET", "/api/staff/me", (req) => ({ staff: !!session(req, "staff") }));
+route("GET", "/api/staff/me", (req) => ({ staff: !!session(req, "staff"), cinemas: K.C.cinemas.map((c) => ({ id: c.id, n: c.n })) }));
 route("POST", "/api/staff/scan", (req, q, p, body) => {
   if (!session(req, "staff")) throw new U.HttpError(401, "Crew sign-in needed");
   const raw = String(body.code || "").trim().toUpperCase(), code = BK.codeOk(raw);
   if (!code) { U.rateLimit("badscan:" + ip(req), 60, 10 * 60e3); return { result: "bad", code: raw }; } // slows down anyone guessing codes
-  const t = one("SELECT t.*, o.status ostatus, o.film, o.cinema, o.screen, o.date, o.time, o.fmt, o.name, o.age FROM tickets t JOIN orders o ON o.id=t.order_id WHERE t.code=?", code);
+  const t = one("SELECT t.*, o.status ostatus, o.film, o.cinema, o.screen, o.date, o.time, o.fmt, o.name, o.age, o.showtime_id FROM tickets t JOIN orders o ON o.id=t.order_id WHERE t.code=?", code);
   if (!t || t.ostatus !== "paid") return { result: "bad", code };
   const info = { code, film: t.film, cinema: t.cinema, screen: t.screen, date: t.date, time: t.time, fmt: t.fmt, seat: t.seat, type: t.type, name: t.name, age: t.age };
-  const today = U.todayEAT();
+  const today = U.todayEAT(), gate = String(body.gate || "");
+  // a gate set to one cinema refuses tickets for another cinema (staff can still let someone in with "Admit anyway")
+  if (gate && K.cinema(gate) && t.showtime_id.split("~")[0] !== gate && !body.force) return Object.assign({ result: "wrongcinema", gateName: K.cinema(gate).n }, info);
   if (t.date !== today && !body.force) return Object.assign({ result: "wrongday" }, info);
   if (t.admitted_at) return Object.assign({ result: "dup", admittedAt: t.admitted_at }, info);
   const r = run("UPDATE tickets SET admitted_at=?, admitted_by=? WHERE code=? AND admitted_at IS NULL", U.now(), "crew", code);
@@ -199,6 +201,14 @@ route("GET", "/api/staff/stats", (req) => {
   const today = U.todayEAT();
   const r = one("SELECT COUNT(*) issued, SUM(CASE WHEN t.admitted_at IS NOT NULL THEN 1 ELSE 0 END) admitted FROM tickets t JOIN orders o ON o.id=t.order_id WHERE o.date=? AND o.status='paid'", today);
   return { date: today, issued: r.issued || 0, admitted: r.admitted || 0 };
+});
+
+/* Airtel Money callback: not signed, so it only triggers a status check with Airtel */
+route("POST", "/api/payments/airtel/callback", async (req, q, p, body) => {
+  const id = String((body && body.transaction && body.transaction.id) || "");
+  const o = id && one("SELECT * FROM orders WHERE provider='airtel' AND provider_ref=?", id);
+  if (o) await BK.refreshPending(o, true);
+  return { ok: true };
 });
 
 /* M-Pesa reversal result (refunds) */
@@ -246,7 +256,7 @@ route("PUT", "/api/admin/films/:key", (req, q, p, body) => {
   f.rel = b.rel ? String(b.rel) : null; if (f.rel && !DAY.test(f.rel)) throw new U.HttpError(400, "Release date must be YYYY-MM-DD");
   f.fm = FMTS.includes(b.fm) ? b.fm : null;
   f.yt = (String(b.yt || "").match(/(?:v=|youtu\.be\/|embed\/|^)([\w-]{11})(?:\b|$)/) || [])[1] || "";
-  for (const x of ["poster", "hero"]) { const v = String(b[x] || ""); if (v && !/^\/(uploads|img)\/[\w./-]+(\?v=\w+)?$/.test(v)) throw new U.HttpError(400, "Upload the image first"); f[x] = v; }
+  for (const x of ["poster", "hero", "banner"]) { const v = String(b[x] || ""); if (v && (!/^\/(uploads|img)\/[\w./-]+(\?v=\w+)?$/.test(v) || v.includes(".."))) throw new U.HttpError(400, "Upload the image first"); f[x] = v; }
   f.cast = Array.isArray(b.cast) ? b.cast.map((x) => U.clean(x, 40)).filter(Boolean).slice(0, 8) : [];
   if (Array.isArray(b.c) && b.c.length === 2 && b.c.every((x) => /^#[0-9a-f]{6}$/i.test(x))) f.c = b.c;
   const A = adminCopy(); A.films[k] = f;

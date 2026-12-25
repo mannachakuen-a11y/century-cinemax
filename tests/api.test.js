@@ -101,3 +101,17 @@ test("every ticket code is unique and admits exactly once, even if scanned at th
   // an edited code (different seat, same signature) is rejected
   assert.equal((await call("POST", "/api/staff/scan", { code: codes[2].replace(/-C5-/, "-C6-") }, "crew")).body.result, "bad");
 });
+
+test("scanner gate flags tickets for another cinema; admin banners are made for new films", async () => {
+  const st = (await call("GET", "/api/schedule?cinema=gc&days=3")).body.showtimes.find((s) => !s.past && s.free > 20);
+  const h = await call("POST", "/api/holds", { showtimeId: st.id, seats: ["D7"] });
+  const c = await call("POST", "/api/checkout", { holdId: h.body.holdId, name: "Gate", age: 30, email: "gate@example.com", method: "card" });
+  await sleep(2800);
+  const code = (await call("GET", `/api/orders/${c.body.orderId}?t=${c.body.token}`)).body.tickets[0].code;
+  await call("POST", "/api/staff/login", { pin: "1111" }, "crew");
+  const wc = (await call("POST", "/api/staff/scan", { code, gate: "sa" }, "crew")).body; assert.equal(wc.result, "wrongcinema"); assert.equal(wc.gateName, "Sarit");
+  assert.equal((await call("POST", "/api/staff/scan", { code, gate: "gc", force: true }, "crew")).body.result, "ok");
+  assert.equal((await call("POST", "/api/staff/scan", { code, gate: "gc", force: true }, "crew")).body.result, "dup");
+  await call("POST", "/api/admin/login", { pin: "admin-test-pin" }, "admin");
+  assert.equal((await call("PUT", "/api/admin/films/badpath", { t: "X", banner: "/uploads/../../.env" }, "admin")).status, 400);
+});

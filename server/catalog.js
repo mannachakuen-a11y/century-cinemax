@@ -13,7 +13,7 @@ const BASE = JSON.parse(JSON.stringify(C)); // what the code ships with; the adm
      times:   { "cin|key|fmt": [{from,to,days,t:[[HH:MM,screen]]}] } fixed times; replace generated ones in that range
      prices:  {std,fx,vip,imax} } */
 let ADMIN = { films: {}, hidden: [], lineup: {}, times: {}, prices: {} };
-const FILM_FIELDS = ["t", "r", "d", "g", "s", "rel", "fm", "yt", "poster", "hero", "cast", "c"];
+const FILM_FIELDS = ["t", "r", "d", "g", "s", "rel", "fm", "yt", "poster", "hero", "banner", "cast", "c"];
 function applyAdmin(o) {
   ADMIN = Object.assign({ films: {}, hidden: [], lineup: {}, times: {}, prices: {} }, o || {});
   const hidden = new Set(ADMIN.hidden);

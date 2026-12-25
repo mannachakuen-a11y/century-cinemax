@@ -71,3 +71,20 @@ Sign in with `ADMIN_PIN` (dev default `admin2026`). Everything saves to the data
 - **Activity** — every admin change and refund.
 
 Uploaded images are stored next to the database (`data/uploads`), so on Render they live on the same persistent disk.
+
+## Airtel Money
+
+Set `AIRTEL_CLIENT_ID` / `AIRTEL_CLIENT_SECRET` (and `AIRTEL_ENV=production` once Airtel approves KYC). Customers get a
+USSD prompt for their Airtel Money PIN. Airtel's callback isn't signed, so the server always re-checks the payment with
+Airtel's status API before issuing tickets. Refunds go through Airtel's refund API (check the endpoint against your
+Airtel contract's docs before going live); if it fails, the order stays in *Needs refund* for a manual refund.
+
+## Gate scanner
+
+Each crew phone picks the cinema it's at ("This gate is at …"). Tickets for another cinema, or another day, show a warning
+with an **Admit anyway** button. Every ticket still admits only once.
+
+## Email banners
+
+Built-in films use `assets/email/<film>.jpg`. Films added (or re-imaged) in the admin panel get a banner generated in the
+browser from their wide image or poster, saved to `data/uploads`.

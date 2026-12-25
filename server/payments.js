@@ -10,13 +10,15 @@ const { HttpError } = require("./util");
 const env = (k) => process.env[k] || "";
 const MPESA = () => !!(env("MPESA_CONSUMER_KEY") && env("MPESA_CONSUMER_SECRET") && env("MPESA_SHORTCODE") && env("MPESA_PASSKEY"));
 const PAYSTACK = () => !!env("PAYSTACK_SECRET_KEY");
+const AIRTEL = () => !!(env("AIRTEL_CLIENT_ID") && env("AIRTEL_CLIENT_SECRET"));
 const forceSim = () => env("PAYMENTS_MODE") === "simulate";
 
 function providerFor(method) {
   if (forceSim()) return "simulator";
   if (method === "mpesa") return MPESA() ? "mpesa" : "simulator";
   if (["card", "apple", "gpay"].includes(method)) return PAYSTACK() ? "paystack" : "simulator";
-  return "simulator"; // Airtel Money: no direct integration yet
+  if (method === "airtel") return AIRTEL() ? "airtel" : "simulator";
+  return "simulator";
 }
 function methods() {
   const live = (m) => providerFor(m) !== "simulator";
@@ -25,7 +27,7 @@ function methods() {
     { id: "card", live: live("card") },
     { id: "apple", live: live("apple") },
     { id: "gpay", live: live("gpay") },
-    { id: "airtel", live: false, hidden: !forceSim() && (MPESA() || PAYSTACK()) }, // hide when the rest is live
+    { id: "airtel", live: live("airtel"), hidden: !live("airtel") && !forceSim() && (MPESA() || PAYSTACK()) }, // a test-only option is hidden once real payments are on
   ];
 }
 
@@ -42,9 +44,9 @@ async function darajaToken() {
   return tokenCache.t;
 }
 const stamp = () => { const d = new Date(Date.now() + 3 * 3600e3); const p = (n) => String(n).padStart(2, "0"); return `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`; };
-function msisdn(phone) {
+function msisdn(phone, net = "Safaricom") {
   const v = String(phone || "").replace(/\D/g, "").replace(/^254/, "").replace(/^0/, "");
-  if (!/^[17]\d{8}$/.test(v)) throw new HttpError(400, "Enter a valid Safaricom number, e.g. 712 345 678");
+  if (!/^[17]\d{8}$/.test(v)) throw new HttpError(400, `Enter a valid ${net} number, e.g. ${net === "Airtel" ? "733 123 456" : "712 345 678"}`);
   return "254" + v;
 }
 async function stkPush(order, callbackUrl) {
@@ -98,6 +100,36 @@ const paystackSigOk = (raw, sig) => {
   return h.length === String(sig).length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(String(sig)));
 };
 
+/* ---------- Airtel Money (Airtel Africa Open API, Kenya) ----------
+   USSD push → customer enters their Airtel Money PIN → Airtel calls the callback URL set in the Airtel developer
+   portal. The callback isn't signed, so we never trust it: it only tells us which payment to re-check with Airtel. */
+const airtelBase = () => env("AIRTEL_BASE_URL") || (env("AIRTEL_ENV") === "production" ? "https://openapi.airtel.africa" : "https://openapiuat.airtel.africa");
+let airtelTok = { t: "", exp: 0 };
+async function airtelToken() {
+  if (airtelTok.exp > Date.now() + 30e3) return airtelTok.t;
+  const r = await fetch(airtelBase() + "/auth/oauth2/token", { method: "POST", headers: { "Content-Type": "application/json", Accept: "*/*" }, body: JSON.stringify({ client_id: env("AIRTEL_CLIENT_ID"), client_secret: env("AIRTEL_CLIENT_SECRET"), grant_type: "client_credentials" }) });
+  if (!r.ok) throw new Error("Airtel auth failed " + r.status);
+  const j = await r.json(); airtelTok = { t: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+  return airtelTok.t;
+}
+const airtelHeaders = async () => ({ Authorization: "Bearer " + (await airtelToken()), "Content-Type": "application/json", Accept: "*/*", "X-Country": "KE", "X-Currency": "KES" });
+async function airtelPush(order) {
+  const id = ("CCX" + order.ref + crypto.randomBytes(3).toString("hex")).toUpperCase();
+  const r = await fetch(airtelBase() + "/merchant/v2/payments/", { method: "POST", headers: await airtelHeaders(),
+    body: JSON.stringify({ reference: "Cinema tickets " + order.ref, subscriber: { country: "KE", currency: "KES", msisdn: msisdn(order.phone, "Airtel").slice(3) }, transaction: { amount: order.amount, country: "KE", currency: "KES", id } }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || (j.status && j.status.success === false)) throw new HttpError(502, (j.status && j.status.message) || "Airtel Money didn't accept the request — try again");
+  return { providerRef: id };
+}
+async function airtelQuery(id) {
+  const r = await fetch(airtelBase() + "/standard/v1/payments/" + encodeURIComponent(id), { headers: await airtelHeaders() });
+  const j = await r.json().catch(() => ({}));
+  const t = j.data && j.data.transaction; if (!t) return { state: "pending" };
+  if (t.status === "TS") return { state: "paid", receipt: t.airtel_money_id || null };
+  if (t.status === "TF") return { state: "failed", reason: t.message || "Payment not completed" };
+  return { state: "pending" };
+}
+
 /* ---------- refunds ----------
    Paystack: full refund through the API (lands on the customer's card in a few working days).
    M-Pesa: Daraja Transaction Reversal — needs an API initiator from the M-Pesa org portal (MPESA_INITIATOR_NAME +
@@ -108,6 +140,7 @@ function refundMode(order) {
   if (order.provider === "simulator") return "auto";
   if (order.provider === "paystack") return PAYSTACK() ? "auto" : "manual";
   if (order.provider === "mpesa") return MPESA_REVERSAL() && order.receipt ? "auto" : "manual";
+  if (order.provider === "airtel") return AIRTEL() && order.receipt ? "auto" : "manual";
   return "manual";
 }
 async function refund(order, resultUrl) {
@@ -128,6 +161,13 @@ async function refund(order, resultUrl) {
     if (!r.ok || String(j.ResponseCode) !== "0") throw new HttpError(502, "M-Pesa: " + (j.errorMessage || j.ResponseDescription || "reversal not accepted"));
     return { state: "pending", ref: j.ConversationID || j.OriginatorConversationID || "" };
   }
+  if (order.provider === "airtel") {
+    const r = await fetch(airtelBase() + "/standard/v1/payments/refund", { method: "POST", headers: await airtelHeaders(), body: JSON.stringify({ transaction: { airtel_money_id: order.receipt } }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !(j.status && j.status.success)) throw new HttpError(502, "Airtel: " + ((j.status && j.status.message) || "refund failed"));
+    const st = j.data && j.data.transaction && j.data.transaction.status;
+    return { state: st === "TS" || !st ? "done" : "pending", ref: (j.data && j.data.transaction && (j.data.transaction.airtel_money_id || j.data.transaction.id)) || "" };
+  }
   throw new HttpError(400, "No automatic refunds for this payment method");
 }
 function parseReversalResult(body) {
@@ -135,4 +175,4 @@ function parseReversalResult(body) {
   return { ok: String(r.ResultCode) === "0", reason: r.ResultDesc, ref: r.TransactionID || r.ConversationID };
 }
 
-module.exports = { refund, refundMode, parseReversalResult, MPESA_REVERSAL, providerFor, methods, msisdn, stkPush, stkQuery, parseStkCallback, paystackInit, paystackVerify, paystackSigOk, MPESA, PAYSTACK };
+module.exports = { AIRTEL, airtelPush, airtelQuery, refund, refundMode, parseReversalResult, MPESA_REVERSAL, providerFor, methods, msisdn, stkPush, stkQuery, parseStkCallback, paystackInit, paystackVerify, paystackSigOk, MPESA, PAYSTACK };

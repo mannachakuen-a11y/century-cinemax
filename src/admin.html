@@ -294,6 +294,12 @@ function vFilms(){
   $("#m").innerHTML=`<h1 class="disp">Films</h1><p class="sub">Tap a poster to edit it, or <b>Add film</b>. Give it a future release date and it shows in Coming Soon. Then turn it on at a cinema under <b>Cinemas</b> so people can book it.</p>
    <div class="films"><button class="add" id="nf">+ Add film</button>${filmsList().map(f=>`<button class="fc ${f.hidden?"hid":""}" data-f="${esc(f.key)}"><div class="im" style="background-image:url('${esc(f.poster)}')"></div><div class="tags">${f.hidden?'<span class="pill bad">Hidden</span>':""}${f.custom?'<span class="pill ok">New</span>':f.edited?'<span class="pill warn">Edited</span>':""}${f.rel&&f.rel>S.today?`<span class="pill">Soon</span>`:""}</div><div class="tx"><b>${esc(f.t)}</b><small>${esc(f.r)}${f.d?" · "+esc(f.d):""}${f.rel?" · "+esc(f.rel):""}</small></div></button>`).join("")}</div>`;
   $("#nf").onclick=()=>filmDr(null);$$("[data-f]").forEach(b=>b.onclick=()=>filmDr(S.films[b.dataset.f]))}
+/* email banner: a 1120×500 crop of the wide image (or the poster), fading into black like the built-in ones */
+async function makeBanner(src){if(!src)return "";const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
+  const W=1120,H=500,c=document.createElement("canvas");c.width=W;c.height=H;const x=c.getContext("2d");
+  const s=Math.max(W/im.width,H/im.height),w=im.width*s,h=im.height*s,top=Math.max(0,Math.min(h-H,h*.32-H/2));
+  x.drawImage(im,(W-w)/2,-top,w,h);const g=x.createLinearGradient(0,H*.55,0,H);g.addColorStop(0,"rgba(0,0,0,0)");g.addColorStop(1,"rgba(0,0,0,1)");x.fillStyle=g;x.fillRect(0,0,W,H);
+  return (await api("/api/admin/upload",{method:"POST",body:{data:c.toDataURL("image/jpeg",.8)}})).url}
 async function upload(file){if(!file)return null;if(file.size>6e6)throw new Error("Image must be under 6 MB");
   const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});
   return (await api("/api/admin/upload",{method:"POST",body:{data}})).url}
@@ -320,7 +326,8 @@ function filmDr(f){const n=!f;f=f||{key:"",t:"",r:"TBC",d:"",g:"",s:"",rel:"",fm
   $("#fsv").onclick=run(async()=>{const key=n?($("#fk").value||$("#ft").value).toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30):f.key;
     if(n&&S.films[key])throw new Error("A film with that ID already exists");
     if(n&&!poster)throw new Error("Add a poster");
-    S=await api("/api/admin/films/"+encodeURIComponent(key),{method:"PUT",body:{t:$("#ft").value,r:$("#fr").value,d:$("#fd").value,g:$("#fg").value,rel:$("#frel").value||null,fm:$("#ffm").value||null,yt:$("#fyt").value,s:$("#fs").value,cast:$("#fc").value.split(",").map(x=>x.trim()).filter(Boolean),c:[$("#c1").value,$("#c2").value],poster,hero}});
+    let banner=f.banner||"";if(hero!==(f.hero||"")||poster!==(f.poster&&f.poster.startsWith("/uploads/")?f.poster:"")||(!banner&&(hero||poster)))banner=await makeBanner(hero||poster).catch(()=>banner);
+    S=await api("/api/admin/films/"+encodeURIComponent(key),{method:"PUT",body:{t:$("#ft").value,r:$("#fr").value,d:$("#fd").value,g:$("#fg").value,rel:$("#frel").value||null,fm:$("#ffm").value||null,yt:$("#fyt").value,s:$("#fs").value,cast:$("#fc").value.split(",").map(x=>x.trim()).filter(Boolean),c:[$("#c1").value,$("#c2").value],poster,hero,banner}});
     toast(n?"Film added — now put it on at a cinema":"Saved");closeDr();vFilms()});
   if(!n){$("#fh").onclick=run(async()=>{S=await api(`/api/admin/films/${encodeURIComponent(f.key)}/hide`,{method:"POST",body:{hidden:!f.hidden}});toast(f.hidden?"Back on the site":"Hidden");closeDr();vFilms()});
     const rs=$("#frs");if(rs)rs.onclick=run(async()=>{if(!confirm(f.custom?"Delete this film?":"Undo your edits to this film?"))return;S=await api(`/api/admin/films/${encodeURIComponent(f.key)}/reset`,{method:"POST",body:{}});toast("Done");closeDr();vFilms()})}}

@@ -102,7 +102,7 @@ async function checkout(body, user) {
   const m = PAY.methods().find((x) => x.id === method); if (!m || m.hidden) throw new U.HttpError(400, "That payment method isn't available");
   const provider = PAY.providerFor(method);
   let phone = "";
-  if (method === "mpesa" || method === "airtel") phone = PAY.msisdn(body.phone);
+  if (method === "mpesa" || method === "airtel") phone = PAY.msisdn(body.phone, method === "airtel" ? "Airtel" : "Safaricom");
 
   const id = "o_" + U.token(12), ref = newRef(), tok = U.token(24), exp = U.now() + HOLD_MS;
   tx(() => {
@@ -119,6 +119,11 @@ async function checkout(body, user) {
   try {
     if (provider === "mpesa") {
       const r = await PAY.stkPush(order, base + "/api/payments/mpesa/callback?o=" + id + "&s=" + cbSig(id));
+      run("UPDATE orders SET provider_ref=? WHERE id=?", r.providerRef, id);
+      return { orderId: id, token: tok, ref, status: "pending", next: "poll", expiresAt: exp };
+    }
+    if (provider === "airtel") {
+      const r = await PAY.airtelPush(order);
       run("UPDATE orders SET provider_ref=? WHERE id=?", r.providerRef, id);
       return { orderId: id, token: tok, ref, status: "pending", next: "poll", expiresAt: exp };
     }
@@ -178,18 +183,24 @@ function cancelOrder(o) {
 }
 
 const lastPoll = new Map();
-async function refreshPending(o) {
+async function refreshPending(o, now) {
   if (o.status !== "pending" || !o.provider_ref || o.provider === "simulator") return;
-  if (U.now() - o.created_at < 15e3 || U.now() - (lastPoll.get(o.id) || 0) < 8e3) return;
+  if (!now && (U.now() - o.created_at < (o.provider === "airtel" ? 8e3 : 15e3) || U.now() - (lastPoll.get(o.id) || 0) < 6e3)) return;
   lastPoll.set(o.id, U.now());
   try {
     if (o.provider === "mpesa") { const r = await PAY.stkQuery(o.provider_ref); if (r.state === "paid") markPaid(o.id, {}); else if (r.state === "failed") markFailed(o.id, r.reason); }
+    if (o.provider === "airtel") { const r = await PAY.airtelQuery(o.provider_ref); if (r.state === "paid") markPaid(o.id, { receipt: r.receipt }); else if (r.state === "failed") markFailed(o.id, r.reason); }
     if (o.provider === "paystack") { const r = await PAY.paystackVerify(o.provider_ref); if (r.state === "paid" && r.currency === "KES") markPaid(o.id, { amount: r.amount, receipt: r.receipt }); else if (r.state === "failed") markFailed(o.id, r.reason); }
   } catch (e) { console.error("[poll]", e.message); }
 }
 
 const niceDate = (d) => { const x = new Date(d + "T12:00:00Z"); return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getUTCDay()] + " " + x.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][x.getUTCMonth()]; };
-const mailExtra = (o) => { const c = o.cin && K.cinema(o.cin); return { banner: o.k || null, address: c && c.a && c.a.length ? c.a.join(", ") : "" }; };
+const mailExtra = (o) => {
+  const c = o.cin && K.cinema(o.cin), A = o.k && K.getAdmin().films[o.k];
+  // a banner made in the admin panel wins; otherwise the built-in one for that film (assets/email/<film>.jpg)
+  const bannerFile = A && A.banner && A.banner.startsWith("/uploads/") ? require("node:path").join(require("./db").uploads, A.banner.slice(9).split("?")[0]) : null;
+  return { banner: o.k || null, bannerFile, address: c && c.a && c.a.length ? c.a.join(", ") : "" };
+};
 
 /* ---------- refunds ---------- */
 // Paid order → money back, seats released, tickets void. needs_refund orders (paid but seats lost) are refunded

@@ -38,9 +38,12 @@ const fileImg = (name, cid, type) => { const f = path.join(EMAIL_DIR, name); ret
 const FONT = `'Archivo','Helvetica Neue',Helvetica,Arial,sans-serif`;
 const HEAD = `font-family:${FONT};font-weight:800;text-transform:uppercase;letter-spacing:-.01em;line-height:1;color:#fff`;
 const LABEL = `font-family:${FONT};font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#9a9a9a`;
-function shell(inner, { banner, footer } = {}) {
+function shell(inner, { banner, bannerFile, footer } = {}) {
   const atts = [fileImg("logo.png", "cc-logo", "image/png")];
-  const ban = banner ? fileImg(banner + ".jpg", "cc-banner", "image/jpeg") : null; if (ban) atts.push(ban);
+  let ban = null;
+  if (bannerFile && fs.existsSync(bannerFile)) ban = { filename: "banner.jpg", cid: "cc-banner", type: "image/jpeg", content: fs.readFileSync(bannerFile) };
+  else if (banner && /^[\w-]+$/.test(banner)) ban = fileImg(banner + ".jpg", "cc-banner", "image/jpeg");
+  if (ban) atts.push(ban);
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet"></head>
 <body style="margin:0;padding:0;background:#ffffff">
@@ -74,7 +77,7 @@ function tickets(order, tix, extra = {}) {
       <span style="font-size:11.5px;color:#333">Show this QR at the entrance. One scan per ticket.</span></td></tr></table>`).join("");
   const { html, attachments } = shell(`<p style="${LABEL};margin:0">Booking confirmed · ${esc(order.ref)}</p>
   <h1 style="${HEAD};font-size:30px;margin:10px 0 0">${esc(order.film)}</h1>${tbl}${cards}`,
-    { banner: extra.banner, footer: `Doors open 20 minutes before the show.${extra.address ? " Century Cinemax " + esc(order.cinema) + ", " + esc(extra.address) + "." : ""}` });
+    { banner: extra.banner, bannerFile: extra.bannerFile, footer: `Doors open 20 minutes before the show.${extra.address ? " Century Cinemax " + esc(order.cinema) + ", " + esc(extra.address) + "." : ""}` });
   tix.forEach((t, i) => attachments.push({ filename: `ticket-${t.seat}.png`, cid: "qr" + i, type: "image/png", content: qrPNG(t.code, 6, 2) }));
   return sendMail({ to: order.email, subject: `Your tickets: ${order.film} · ${order.date}, ${order.time}`, html, attachments });
 }
@@ -84,7 +87,7 @@ function refund(o, pending, extra = {}) {
   <h1 style="${HEAD};font-size:30px;margin:10px 0 16px">${esc(o.film)}</h1>
   <p style="font-size:14px;line-height:1.55;margin:0 0 10px;color:#fff">${pending ? "We've started" : "We've sent"} a refund of <b>KES ${Number(o.amount).toLocaleString("en-KE")}</b> to your ${esc(o.methodName || o.method)}.</p>
   ${o.refund_reason ? `<p style="font-size:13px;color:#bdbdbd;margin:0 0 10px">Reason: ${esc(o.refund_reason)}</p>` : ""}
-  <p style="font-size:12px;color:#9a9a9a;line-height:1.55;margin:0">${o.method === "mpesa" ? "M-Pesa refunds usually arrive within minutes." : "Card refunds can take 5–10 working days to show on your statement."} The tickets for this booking no longer work.</p>`, { banner: extra.banner });
+  <p style="font-size:12px;color:#9a9a9a;line-height:1.55;margin:0">${o.method === "mpesa" || o.method === "airtel" ? "Mobile money refunds usually arrive within minutes." : "Card refunds can take 5–10 working days to show on your statement."} The tickets for this booking no longer work.</p>`, { banner: extra.banner, bannerFile: extra.bannerFile });
   return sendMail({ to: o.email, subject: `Refund for ${o.film} · ${o.ref}`, html, attachments });
 }
 
