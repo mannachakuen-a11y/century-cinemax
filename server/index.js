@@ -73,6 +73,10 @@ route("GET", "/api/orders/:id", async (req, q, p) => {
   await BK.refreshPending(o); o = one("SELECT * FROM orders WHERE id=?", o.id);
   return BK.serialize(o);
 });
+route("POST", "/api/orders/:id/resend", async (req, q, p, body) => {
+  const o = orderFor(req, p.id, body.token); if (!o) throw new U.HttpError(404, "Order not found");
+  U.rateLimit("resend:" + o.id, 3, 30 * 60e3); await BK.resendTickets(o.id); return { ok: true, email: o.email };
+});
 route("POST", "/api/orders/:id/cancel", (req, q, p, body) => { const o = orderFor(req, p.id, body.token); if (!o) throw new U.HttpError(404, "Order not found"); BK.cancelOrder(o); return { ok: true }; });
 route("POST", "/api/orders/lookup", (req, q, p, body) => {
   const list = Array.isArray(body.orders) ? body.orders.slice(0, 50) : [];
@@ -307,13 +311,17 @@ route("GET", "/api/admin/orders", (req, q) => {
   const where = { attention: "status IN ('needs_refund','refund_pending')", paid: "status='paid'", refunded: "status IN ('refunded','refund_pending')", all: "status NOT IN ('expired','cancelled')" }[view] || "1";
   const rows = s ? all(`SELECT * FROM orders WHERE ref=? OR email LIKE ? OR receipt=? OR phone LIKE ? ORDER BY created_at DESC LIMIT 100`, s.toUpperCase().replace(/^CCX-?/, "").slice(0, 6), "%" + s.toLowerCase() + "%", s.toUpperCase(), "%" + s.replace(/\D/g, "").slice(-9) + "%")
     : all(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT 200`);
+  const today = U.todayEAT();
+  const t = one("SELECT COUNT(*) sold, SUM(CASE WHEN t.admitted_at IS NOT NULL THEN 1 ELSE 0 END) inside FROM tickets t JOIN orders o ON o.id=t.order_id WHERE o.status='paid' AND o.date=?", today);
   const counts = one("SELECT SUM(status='needs_refund') nr, SUM(status='refund_pending') rp, SUM(status='paid') paid, SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) revenue, SUM(CASE WHEN status='refunded' THEN amount ELSE 0 END) refunded FROM orders");
+  Object.assign(counts, { todaySold: t.sold || 0, todayIn: t.inside || 0, today });
   return { counts, orders: rows.map((o) => Object.assign(BK.serialize(o), { phone: o.phone, refundMode: PAY.refundMode(o), refundRef: o.refund_ref, refundNote: o.refund_note, showtimeId: o.showtime_id })) };
 });
 route("POST", "/api/admin/orders/:id/refund", async (req, q, p, body) => {
   needAdmin(req);
   return BK.refundOrder(p.id, { reason: body.reason, by: "admin", manualRef: body.manual ? String(body.manualRef || "manual") : undefined, note: body.note, force: !!body.force });
 });
+route("POST", "/api/admin/orders/:id/resend", async (req, q, p) => { needAdmin(req); await BK.resendTickets(p.id); BK.audit("admin", "resend", p.id); return { ok: true }; });
 route("GET", "/api/admin/audit", (req) => { needAdmin(req); return { log: all("SELECT * FROM audit ORDER BY id DESC LIMIT 100") }; });
 
 // public: the admin's changes, for the website to layer on top of its built-in listings
@@ -349,6 +357,13 @@ function serveStatic(req, res, pathname) {
   return true;
 }
 
+const NOT_FOUND = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Not found — Century Cinemax</title><link rel="icon" href="/favicon-32.png">
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#000;color:#fff;font-family:"Archivo","Helvetica Neue",Arial,sans-serif;text-align:center;padding:24px}
+.p{position:fixed;inset:8px;border-radius:22px;background:radial-gradient(70% 70% at 15% 10%,#ff4a2baa,transparent 70%),radial-gradient(70% 80% at 90% 90%,#3a6bff99,transparent 70%),#151313;z-index:-1}
+h1{font-size:clamp(70px,16vw,150px);font-weight:800;font-stretch:70%;text-transform:uppercase;line-height:.9;margin:0 0 14px}p{color:rgba(255,255,255,.75);margin:0 0 26px}
+a{display:inline-block;background:#fff;color:#000;text-decoration:none;font-weight:800;font-stretch:72%;text-transform:uppercase;font-size:18px;padding:12px 20px}</style></head>
+<body><div class="p"></div><div><img src="/logo.png" alt="Century Cinemax" style="height:24px;margin-bottom:28px"><h1>Wrong screen</h1><p>This page doesn't exist. The films are this way.</p><a href="/">Back to the films</a></div></body></html>`;
+
 /* ---------- server ---------- */
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x"), pathname = url.pathname;
@@ -363,6 +378,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if ((req.method === "GET" || req.method === "HEAD") && serveStatic(req, res, pathname)) return;
+    if (req.method === "GET" && !/\.\w{2,5}$/.test(pathname)) { res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" }); res.end(NOT_FOUND); return; }
     U.send(res, 404, "Not found");
   } catch (e) {
     const status = e.status || 500;

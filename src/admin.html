@@ -178,7 +178,9 @@ input[type=file]{font-size:12px;color:rgba(255,255,255,.75)}
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const KES=n=>"KES "+Number(n||0).toLocaleString("en-KE");
-const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const nice=d=>{if(!d)return "";const x=new Date(d+"T12:00:00Z");return DN[x.getUTCDay()]+" "+x.getUTCDate()+" "+MN[x.getUTCMonth()]};
+const when=t=>new Date(t).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"});
 function toast(m,err){const t=$("#toast");t.textContent=m;t.className="toast on"+(err?" err":"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",2600)}
 async function api(p,o={}){const r=await fetch(p,{method:o.method||"GET",headers:o.body?{"Content-Type":"application/json"}:{},body:o.body?JSON.stringify(o.body):undefined,credentials:"same-origin"});
   const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="/api/admin/login"){login();throw new Error("Sign in")}if(!r.ok)throw Object.assign(new Error(j.error||"Something went wrong"),{data:j});return j}
@@ -254,36 +256,42 @@ const fname=k=>(S.films[k]||{}).t||k;
 async function loadOrders(){ORD=await api("/api/admin/orders?view="+ov+"&q="+encodeURIComponent(oq))}
 const ST={paid:["Paid","ok"],needs_refund:["Needs refund","bad"],refund_pending:["Refund processing","warn"],refunded:["Refunded",""],pending:["Waiting for payment","warn"],failed:["Failed",""],expired:["Expired",""],cancelled:["Cancelled",""]};
 function vOrders(){const c=ORD.counts||{};
-  $("#m").innerHTML=`<h1 class="disp">Orders</h1><p class="sub">Paid bookings and refunds. Orders land in <b>Needs refund</b> when money came in but the seats were lost (the hold ran out, or the amount didn't match). Card and test payments refund automatically; M-Pesa refunds need the reversal API, or you do them in the M-Pesa portal and record them here.</p>
-   <div class="stats"><div class="stat" data-g>${surf("flat")}<small>Revenue (paid)</small><b>${KES(c.revenue)}</b></div><div class="stat" data-g>${surf("flat")}<small>Paid orders</small><b>${c.paid||0}</b></div><div class="stat" data-g>${surf("flat")}<small>Needs refund</small><b style="color:${c.nr?"var(--warn)":"inherit"}">${c.nr||0}</b></div><div class="stat" data-g>${surf("flat")}<small>Refunded</small><b>${KES(c.refunded)}</b></div></div>
+  $("#m").innerHTML=`<h1 class="disp">Orders</h1><p class="sub">Every booking, newest first. Tap <b>Manage</b> to email tickets again or give a refund. Anything under <b>Needs attention</b> is a customer who paid but lost their seats — refund them.</p>
+   <div class="stats"><div class="stat" data-g>${surf("flat")}<small>Revenue (paid)</small><b>${KES(c.revenue)}</b></div><div class="stat" data-g>${surf("flat")}<small>Tickets today</small><b>${c.todaySold||0}<span style="font-size:.45em;opacity:.7"> · ${c.todayIn||0} in</span></b></div><div class="stat" data-g>${surf("flat")}<small>Needs refund</small><b style="color:${c.nr?"var(--warn)":"inherit"}">${c.nr||0}</b></div><div class="stat" data-g>${surf("flat")}<small>Refunded</small><b>${KES(c.refunded)}</b></div></div>
    <div class="row" style="margin:0 0 16px"><div class="seg">${[["attention","Needs attention"],["paid","Paid"],["refunded","Refunded"],["all","All"]].map(([k,n])=>`<button data-ov="${k}" aria-pressed="${ov===k&&!oq}">${n}</button>`).join("")}</div><span class="sp"></span>
-   <form id="sf" class="row" style="flex:0 1 340px"><input class="in" id="sq" placeholder="Ref, email, phone or M-Pesa code" value="${esc(oq)}"></form></div>
-   <div class="ol">${ORD.orders.length?ORD.orders.map(o=>{const s=ST[o.status]||[o.status,""];return `<div class="o"><div><b class="ft">${esc(o.film)}</b><small>${esc(o.cinema)} · ${esc(o.screen)} · ${esc(o.date)} ${esc(o.time)} · ${esc(o.fmt)}</small><small>Seats ${esc(o.seats.join(", "))} · ${esc(o.name)} · ${esc(o.email)}</small>${o.failReason&&o.status!=="paid"?`<div class="why">${esc(o.failReason)}</div>`:""}${o.refundNote&&o.status!=="refunded"?`<div class="why">${esc(o.refundNote)}</div>`:""}</div>
-     <div><span class="pill ${s[1]}">${s[0]}</span><small style="margin-top:6px">Ref <b style="display:inline;font-size:12px">${esc(o.ref)}</b> · ${esc(o.methodName)}${o.receipt?" · "+esc(o.receipt):""}</small><small>${new Date(o.createdAt).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}${o.tickets.some(t=>t.admittedAt)?" · scanned in":""}</small></div>
-     <div class="amt"><b>${KES(o.amount)}</b>${["paid","needs_refund"].includes(o.status)?`<button class="btn sm ${o.status==="needs_refund"?"r":"g"}" style="margin-top:8px" data-rf="${o.id}">Refund</button>`:""}</div></div>`}).join(""):`<p class="empty">${ov==="attention"&&!oq?"Nothing needs attention. 🎬":"No orders here."}</p>`}</div>`;
+   <form id="sf" class="row" style="flex:0 1 380px;flex-wrap:nowrap"><input class="in" id="sq" placeholder="Search: ref, email, phone or M-Pesa code" value="${esc(oq)}">${oq?`<button type="button" class="btn g sm" id="sqx">Clear</button>`:""}</form></div>
+   <div class="ol">${ORD.orders.length?ORD.orders.map(o=>{const s=ST[o.status]||[o.status,""];return `<div class="o"><div><b class="ft">${esc(o.film)}</b><small>${esc(o.cinema)} · ${esc(o.screen)} · ${nice(o.date)} · ${esc(o.time)} · ${esc(o.fmt)}</small><small>Seats ${esc(o.seats.join(", "))} · ${esc(o.name)} · ${esc(o.email)}</small>${o.failReason&&o.status!=="paid"?`<div class="why">${esc(o.failReason)}</div>`:""}${o.refundNote&&o.status!=="refunded"?`<div class="why">${esc(o.refundNote)}</div>`:""}</div>
+     <div><span class="pill ${s[1]}">${s[0]}</span><small style="margin-top:6px">Ref <b style="display:inline;font-size:12px">${esc(o.ref)}</b> · ${esc(o.methodName)}${o.receipt?" · "+esc(o.receipt):""}</small><small>Booked ${when(o.createdAt)}${o.tickets.some(t=>t.admittedAt)?" · scanned in":""}</small></div>
+     <div class="amt"><b>${KES(o.amount)}</b>${["paid","needs_refund","refund_pending","refunded"].includes(o.status)?`<button class="btn sm ${o.status==="needs_refund"?"r":"g"}" style="margin-top:8px" data-rf="${o.id}">${o.status==="needs_refund"?"Refund":"Manage"}</button>`:""}</div></div>`}).join(""):`<p class="empty">${oq?"Nothing matches that search.":ov==="attention"?"All good — nobody is waiting for a refund.":"No orders here yet."}</p>`}</div>`;
   gradients();
   $$("[data-ov]").forEach(b=>b.onclick=run(async()=>{ov=b.dataset.ov;oq="";await loadOrders();vOrders()}));
   $("#sf").onsubmit=run(async e=>{e.preventDefault();oq=$("#sq").value.trim();await loadOrders();vOrders()});
+  const sx=$("#sqx");if(sx)sx.onclick=run(async()=>{oq="";await loadOrders();vOrders()});
   $$("[data-rf]").forEach(b=>b.onclick=()=>refundDr(ORD.orders.find(o=>o.id===b.dataset.rf)))}
-function refundDr(o){const auto=o.refundMode==="auto",scanned=o.tickets.filter(t=>t.admittedAt).length;
-  openDr(`<span class="mk">Refund · ${esc(o.ref)}</span><h2 class="disp">${esc(o.film)}</h2>
-   <div class="card" style="margin:0 0 16px"><div class="row"><b style="font-size:26px;font-stretch:72%;font-weight:800">${KES(o.amount)}</b><span class="sp"></span><span class="pill">${esc(o.methodName)}</span></div>
-   <small style="color:var(--mute)">${esc(o.name)} · ${esc(o.email)}${o.phone?" · "+esc(o.phone):""}<br>${esc(o.cinema)} · ${esc(o.date)} ${esc(o.time)} · Seats ${esc(o.seats.join(", "))}${o.receipt?"<br>Receipt "+esc(o.receipt):""}</small></div>
-   <label class="f"><span>Reason (sent to the customer)</span><input class="in" id="rr" value="${esc(o.status==="needs_refund"?(o.failReason||""):"")}" placeholder="e.g. Show cancelled, customer request"></label>
-   ${auto?`<p class="note" style="margin:10px 0 16px">${o.provider==="simulator"?"Test payment — refunds instantly.":o.provider==="paystack"?"Refunded to the customer's card through Paystack. Takes 5–10 working days to show.":"Sent back through M-Pesa reversal. Usually lands in minutes."}</p>`
-     :`<div class="card" style="margin:12px 0 16px;border-color:#3a2d12"><b style="color:var(--warn)">Refund this one by hand</b><p class="note" style="color:#ccc">${o.provider==="mpesa"?"M-Pesa reversal isn't set up on the server yet. Reverse transaction <b>"+esc(o.receipt||"(no receipt)")+"</b> in the M-Pesa org portal (or send the money back by B2C), then record it here.":"Automatic refunds aren't set up for this payment. Refund it in the provider's dashboard, then record it here."}</p>
-       <label class="f" style="margin-top:10px"><span>Refund reference</span><input class="in" id="rm" placeholder="M-Pesa reversal code or note"></label></div>`}
-   ${scanned?`<label class="chk" style="margin:0 0 14px"><input type="checkbox" id="rfo"> ${scanned} ticket${scanned>1?"s were":" was"} already scanned in — refund anyway</label>`:""}
-   <p class="note" style="margin:0 0 16px">Refunding cancels the tickets and frees the seats. The customer gets an email.</p>
-   <div class="row"><button class="btn r" id="rgo">${auto?"Refund "+KES(o.amount):"Record refund"}</button><button class="btn g" id="rx">Cancel</button></div>`);
-  $("#rx").onclick=closeDr;
-  $("#rgo").onclick=run(async()=>{const b=$("#rgo");b.disabled=true;
-    try{const r=await api("/api/admin/orders/"+o.id+"/refund",{method:"POST",body:{reason:$("#rr").value,manual:!auto,manualRef:auto?undefined:($("#rm").value||"manual"),force:!!($("#rfo")&&$("#rfo").checked)}});
-      toast(r.status==="refunded"?"Refunded":"Refund started — waiting for the provider");closeDr();await loadOrders();shell()}finally{b.disabled=false}})}
+function refundDr(o){const auto=o.refundMode==="auto",scanned=o.tickets.filter(t=>t.admittedAt).length,canRefund=["paid","needs_refund"].includes(o.status),st=ST[o.status]||[o.status,""];
+  openDr(`<span class="mk">Order · ${esc(o.ref)}</span><h2 class="disp">${esc(o.film)}</h2>
+   <div class="card" style="margin:0 0 14px"><div class="row"><b class="disp" style="font-size:34px">${KES(o.amount)}</b><span class="sp"></span><span class="pill ${st[1]}">${st[0]}</span></div>
+   <p style="font-size:13px;line-height:1.6;color:rgba(255,255,255,.8);margin-top:8px">${esc(o.name)} · ${esc(o.email)}${o.phone?" · "+esc(o.phone):""}<br>${esc(o.cinema)} · ${esc(o.screen)}<br>${nice(o.date)} · ${esc(o.time)} · ${esc(o.fmt)}<br>Paid with ${esc(o.methodName)}${o.receipt?" · "+esc(o.receipt):""}</p></div>
+   ${o.tickets.length?`<span class="mk">Tickets</span><div style="display:grid;gap:6px;margin:0 0 16px">${o.tickets.map(t=>`<div class="row" style="background:rgba(0,0,0,.35);border-radius:10px;padding:9px 12px"><b class="disp" style="font-size:20px;width:46px">${esc(t.seat)}</b><span style="font-family:var(--mono);font-size:11px;color:rgba(255,255,255,.65)">${esc(t.code)}</span><span class="sp"></span>${o.status!=="paid"?'<span class="pill">Void</span>':t.admittedAt?`<span class="pill">In · ${when(t.admittedAt)}</span>`:'<span class="pill ok">Not used</span>'}</div>`).join("")}</div>`:""}
+   ${o.status==="paid"?`<button class="btn g" id="rsend" style="margin:0 0 22px">Email tickets again</button>`:""}
+   ${o.status==="needs_refund"&&o.failReason?`<p class="why" style="margin:0 0 14px">Why: ${esc(o.failReason)}</p>`:""}
+   ${canRefund?`<span class="mk">Refund</span>
+   <label class="f"><span>Reason (the customer sees this)</span><input class="in" id="rr" value="${esc(o.status==="needs_refund"?(o.failReason||""):"")}" placeholder="e.g. Show cancelled, customer asked"></label>
+   ${auto?`<p class="note" style="margin:10px 0 16px">${o.provider==="simulator"?"Test payment — refunds straight away.":o.provider==="paystack"?"Goes back to their card through Paystack (5–10 working days).":"Goes back to their M-Pesa automatically, usually within minutes."}</p>`
+     :`<div class="card" style="margin:12px 0 16px"><b style="color:var(--warn)">Do this one by hand</b><p class="note" style="color:#ddd">${o.provider==="mpesa"?"Reverse M-Pesa payment <b>"+esc(o.receipt||"(no receipt)")+"</b> in your M-Pesa business portal, then type its reversal code here so it's on record.":"Refund it in the payment provider's dashboard, then note it here."}</p>
+       <label class="f" style="margin-top:10px"><span>Reversal code or note</span><input class="in" id="rm" placeholder="e.g. RVS12AB34"></label></div>`}
+   ${scanned?`<label class="chk" style="margin:0 0 14px"><input type="checkbox" id="rfo"> ${scanned} ticket${scanned>1?"s were":" was"} already used at the gate — refund anyway</label>`:""}
+   <p class="note" style="margin:0 0 16px">Refunding cancels these tickets, frees the seats and emails the customer.</p>
+   <div class="row"><button class="btn r" id="rgo">${auto?"Refund "+KES(o.amount):"Mark as refunded"}</button></div>`
+   :o.status==="refunded"||o.status==="refund_pending"?`<p class="note">${o.status==="refunded"?"Refunded":"Refund on its way"}${o.refund&&o.refund.reason?" — "+esc(o.refund.reason):""}${o.refundRef?" · ref "+esc(o.refundRef):""}</p>`:""}`);
+  const rs=$("#rsend");if(rs)rs.onclick=run(async()=>{rs.disabled=true;try{await api("/api/admin/orders/"+o.id+"/resend",{method:"POST",body:{}});toast("Tickets emailed to "+o.email)}finally{rs.disabled=false}});
+  const go=$("#rgo");if(go)go.onclick=run(async()=>{if(!auto&&!$("#rm").value.trim())throw new Error("Type the reversal code first");go.disabled=true;
+    try{const r=await api("/api/admin/orders/"+o.id+"/refund",{method:"POST",body:{reason:$("#rr").value,manual:!auto,manualRef:auto?undefined:$("#rm").value.trim(),force:!!($("#rfo")&&$("#rfo").checked)}});
+      toast(r.status==="refunded"?"Refunded — customer emailed":"Refund started");closeDr();await loadOrders();shell()}finally{go.disabled=false}})}
 
 /* ---------- films ---------- */
 function vFilms(){
-  $("#m").innerHTML=`<h1 class="disp">Films</h1><p class="sub">Add a film, change a poster, title, rating, trailer or release date. A release date in the future puts it in Coming Soon. To put a film on at a cinema, add it under <b>Cinemas</b>. Hidden films disappear from the site; tickets already sold still work.</p>
+  $("#m").innerHTML=`<h1 class="disp">Films</h1><p class="sub">Tap a poster to edit it, or <b>Add film</b>. Give it a future release date and it shows in Coming Soon. Then turn it on at a cinema under <b>Cinemas</b> so people can book it.</p>
    <div class="films"><button class="add" id="nf">+ Add film</button>${filmsList().map(f=>`<button class="fc ${f.hidden?"hid":""}" data-f="${esc(f.key)}"><div class="im" style="background-image:url('${esc(f.poster)}')"></div><div class="tags">${f.hidden?'<span class="pill bad">Hidden</span>':""}${f.custom?'<span class="pill ok">New</span>':f.edited?'<span class="pill warn">Edited</span>':""}${f.rel&&f.rel>S.today?`<span class="pill">Soon</span>`:""}</div><div class="tx"><b>${esc(f.t)}</b><small>${esc(f.r)}${f.d?" · "+esc(f.d):""}${f.rel?" · "+esc(f.rel):""}</small></div></button>`).join("")}</div>`;
   $("#nf").onclick=()=>filmDr(null);$$("[data-f]").forEach(b=>b.onclick=()=>filmDr(S.films[b.dataset.f]))}
 async function upload(file){if(!file)return null;if(file.size>6e6)throw new Error("Image must be under 6 MB");
@@ -321,7 +329,7 @@ function filmDr(f){const n=!f;f=f||{key:"",t:"",r:"TBC",d:"",g:"",s:"",rel:"",fm
 let lc=null;
 function vLineup(){lc=lc||S.cinemas[0].id;const c=S.cinemas.find(x=>x.id===lc),cur=new Map(c.lineup.map(([k,f])=>[k,f]));
   const fm=lc==="gc"?S.formats:S.formats.filter(x=>x!=="IMAX");
-  $("#m").innerHTML=`<h1 class="disp">Cinemas</h1><p class="sub">Choose what each cinema is showing, and in which formats. Showtimes are generated automatically unless you set fixed times under <b>Showtimes</b>.</p>
+  $("#m").innerHTML=`<h1 class="disp">Cinemas</h1><p class="sub">Pick a cinema, then tap the formats each film plays in. White means it's on. Press <b>Save</b> when you're done.</p>
    <div class="row" style="margin:0 0 16px"><div class="seg">${S.cinemas.map(x=>`<button data-lc="${x.id}" aria-pressed="${x.id===lc}">${esc(x.n)}</button>`).join("")}</div></div>
    <div class="lu">${filmsList().filter(f=>!f.hidden).map(f=>`<div class="l" data-k="${esc(f.key)}"><b>${esc(f.t)}${f.rel&&f.rel>S.today?` <span class="pill">Opens ${esc(f.rel)}</span>`:""}</b>${fm.map(x=>`<button class="chip" data-fm="${esc(x)}" aria-pressed="${(cur.get(f.key)||[]).includes(x)}">${esc(x)}</button>`).join("")}</div>`).join("")}</div>
    <div class="row" style="margin-top:18px"><button class="btn" id="lsv">Save ${esc(c.n)}</button><button class="btn g" id="lrs">Back to the original line-up</button></div>`;
@@ -337,7 +345,7 @@ function vTimes(){tc=tc||S.cinemas[0].id;const c=S.cinemas.find(x=>x.id===tc);
   if(!c.lineup.some(([k])=>k===tk)){tk=(c.lineup[0]||[])[0]||null}
   const ent=c.lineup.find(([k])=>k===tk);if(!ent||!ent[1].includes(tf))tf=ent?ent[1][0]:null;
   const key=`${tc}|${tk}|${tf}`,rules=JSON.parse(JSON.stringify((S.admin.times||{})[key]||[]));
-  $("#m").innerHTML=`<h1 class="disp">Showtimes</h1><p class="sub">Set the real times for a film. For the dates you cover here, these replace the automatic schedule; outside them the site keeps generating times. Seats already sold stay sold.</p>
+  $("#m").innerHTML=`<h1 class="disp">Showtimes</h1><p class="sub">Choose a cinema, film and format, add a date range, then add the start times. On those dates the site shows exactly these times. On other dates it fills in times by itself.</p>
    <div class="grid g3" style="margin:0 0 18px"><label class="f"><span>Cinema</span><select class="in" id="tc">${S.cinemas.map(x=>`<option value="${x.id}" ${x.id===tc?"selected":""}>${esc(x.n)}</option>`).join("")}</select></label>
     <label class="f"><span>Film</span><select class="in" id="tk">${c.lineup.map(([k])=>`<option value="${esc(k)}" ${k===tk?"selected":""}>${esc(fname(k))}</option>`).join("")||"<option>Nothing on — add films under Cinemas</option>"}</select></label>
     <label class="f"><span>Format</span><select class="in" id="tf">${(ent?ent[1]:[]).map(x=>`<option ${x===tf?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
@@ -363,7 +371,7 @@ function vTimes(){tc=tc||S.cinemas[0].id;const c=S.cinemas.find(x=>x.id===tc);
 
 /* ---------- prices ---------- */
 function vPrices(){const p=S.prices,b=S.basePrices;
-  $("#m").innerHTML=`<h1 class="disp">Prices</h1><p class="sub">Ticket prices in KES. Changes apply to new bookings straight away.</p>
+  $("#m").innerHTML=`<h1 class="disp">Prices</h1><p class="sub">Ticket prices in shillings. New bookings use them straight away; tickets already sold keep their price.</p>
    <div class="card" style="max-width:640px"><div class="grid g2">
     ${[["std","Standard seat"],["fx","3D / Atmos add-on"],["vip","Recliner add-on"],["imax","IMAX seat"]].map(([k,n])=>`<label class="f"><span>${n}</span><input class="in" type="number" min="0" max="20000" step="50" id="p_${k}" value="${p[k]}"><small class="note">Original: ${KES(b[k])}</small></label>`).join("")}
    </div><button class="btn" id="psv" style="margin-top:16px">Save prices</button></div>
@@ -372,7 +380,7 @@ function vPrices(){const p=S.prices,b=S.basePrices;
 
 /* ---------- activity ---------- */
 async function vLog(){$("#m").innerHTML=`<h1 class="disp">Activity</h1><p class="sub">Every admin change and refund.</p><div class="log" id="lg">Loading…</div>`;
-  const r=await api("/api/admin/audit");$("#lg").innerHTML=r.log.map(l=>`<div>${new Date(l.created_at).toLocaleString("en-KE")} · <b>${esc(l.who)}</b> · ${esc(l.action)} · ${esc(l.detail)}</div>`).join("")||"Nothing yet."}
+  const r=await api("/api/admin/audit");$("#lg").innerHTML=r.log.map(l=>`<div>${when(l.created_at)} · <b>${esc(l.who==="auto"?"Automatic":l.who==="admin"?"Admin":l.who)}</b> · ${esc(({catalog:"changed listings",refund:"refund",refund_failed:"refund failed",login:"signed in",resend:"emailed tickets"})[l.action]||l.action)} · ${esc(l.detail)}</div>`).join("")||"Nothing yet."}
 
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDr()});
 boot();

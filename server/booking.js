@@ -68,7 +68,9 @@ function createHold(sid, seatIds) {
   });
 }
 function releaseHold(id) {
-  tx(() => { run("DELETE FROM seat_locks WHERE hold_id=? AND kind='hold'", id); run("UPDATE holds SET status='released' WHERE id=? AND status IN ('active','checkout')", id); });
+  // only a hold nobody is paying for can be let go; a pending payment is cancelled through its order instead
+  tx(() => { const h = one("SELECT status FROM holds WHERE id=?", id); if (!h || h.status !== "active") return;
+    run("DELETE FROM seat_locks WHERE hold_id=? AND kind='hold'", id); run("UPDATE holds SET status='released' WHERE id=?", id); });
 }
 
 /* ---------- orders ---------- */
@@ -251,4 +253,9 @@ function sweep() {
   });
 }
 
-module.exports = { refundOrder, finishRefund, autoRefund, audit, cbSig, schedule, seatsResponse, createHold, releaseHold, checkout, markPaid, markFailed, cancelOrder, refreshPending, serialize, codeOk, ticketCode, sweep, METHOD_NAME };
+function resendTickets(orderId) {
+  const o = serialize(one("SELECT * FROM orders WHERE id=?", orderId));
+  if (!o || o.status !== "paid") throw new U.HttpError(409, "Only paid bookings have tickets to send");
+  return mail.tickets(Object.assign({}, o, { date: niceDate(o.date) }), o.tickets, mailExtra(o));
+}
+module.exports = { resendTickets, refundOrder, finishRefund, autoRefund, audit, cbSig, schedule, seatsResponse, createHold, releaseHold, checkout, markPaid, markFailed, cancelOrder, refreshPending, serialize, codeOk, ticketCode, sweep, METHOD_NAME };

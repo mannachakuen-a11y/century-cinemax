@@ -1030,6 +1030,18 @@ header.ddon{background:rgba(0,0,0,.92)}
 #coPay:disabled{opacity:.6}
 .ac-sign{margin-top:6px}
 .ac-sign+.ac-head{margin-top:34px}
+
+/* desktop: History / Account / Explore open under the top bar, so the nav stays usable */
+@media (min-width:1024px){#hist,#prof,#explore{top:56px}.dd{z-index:89}}
+.menu{z-index:95}
+
+.faq details{border-top:1px solid rgba(255,255,255,.14);padding:14px 0}
+.faq details:last-child{border-bottom:1px solid rgba(255,255,255,.14)}
+.faq summary{cursor:pointer;list-style:none;font-size:clamp(20px,4.6vw,28px);display:flex;justify-content:space-between;gap:14px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-stretch:100%;font-weight:400;opacity:.6}
+.faq details[open] summary::after{content:"–"}
+.faq p{margin:10px 0 0;font-size:13px;line-height:1.55;color:rgba(255,255,255,.75);max-width:560px}
 </style>
 <style>.th-moon{display:none}html.light .th-sun{display:none}html.light .th-moon{display:block}#themeBtn .i{fill:none;stroke:currentColor;stroke-width:1.7}@media (max-width:640px){#themeBtn{display:none}}</style>
 <style id="lightcss">/*__LIGHT__*/</style>
@@ -1103,7 +1115,7 @@ header.ddon{background:rgba(0,0,0,.92)}
   <div class="mbg" id="mbg"></div>
   <button class="mclose" id="menuClose">Close</button>
   <div class="mbody"><nav class="mlist disp" id="mlist">
-    <a href="#now" data-mn>Films</a><a href="#soonRow" data-mn>Coming soon</a><a href="#cinemas" data-mn>Cinemas</a><a href="#" data-pg="imax">IMAX</a><a href="#" data-pg="member">Membership</a><a href="#" data-pg="about">About</a><a href="#" data-pg="careers">Careers</a>
+    <a href="#now" data-mn>Films</a><a href="#soonRow" data-mn>Coming soon</a><a href="#cinemas" data-mn>Cinemas</a><a href="#" data-pg="imax">IMAX</a><a href="#" data-pg="member">Membership</a><a href="#" data-pg="about">About</a><a href="#" data-pg="help">Help</a><a href="#" data-pg="careers">Careers</a>
   </nav></div>
   <div class="mfoot"><div class="msub"><nav id="msites"></nav><button class="mcta" data-open="avengers">Tickets</button></div><button class="feat" id="feat"></button></div>
 </div></div>
@@ -1317,8 +1329,8 @@ const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"],MN=["Jan","Feb","Mar","Apr"
 const fmtD=d=>`${DN[d.getDay()]} ${d.getDate()} ${MN[d.getMonth()]}`;
 let tt;function toast(x){const el=$("#toast");el.textContent=x;el.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>el.classList.remove("on"),2300)}
 const stack=[];function lock(){document.body.classList.toggle("tabp",["#hist","#prof"].includes(stack[stack.length-1]));document.body.classList.toggle("lock",stack.length>0||[...document.querySelectorAll("#menu,#cmenu,#srch")].some(x=>x.classList.contains("on")))}
-function openPage(id){const p=$(id);p.classList.add("on");if(!stack.includes(id))stack.push(id);lock()}
-function closePage(id){$(id).classList.remove("on");const i=stack.indexOf(id);if(i>=0)stack.splice(i,1);lock()}
+function openPage(id){const p=$(id);p.classList.add("on");if(!stack.includes(id))stack.push(id);if(!p.classList.contains("tabpg"))p.style.zIndex=89+stack.length;lock()}
+function closePage(id){$(id).classList.remove("on");if(!$(id).classList.contains("tabpg"))$(id).style.zIndex="";const i=stack.indexOf(id);if(i>=0)stack.splice(i,1);lock()}
 
 let cin=0;try{cin=+(localStorage.getItem("cc_cin")||0)}catch(e){}if(!CIN[cin])cin=0;
 
@@ -1498,7 +1510,7 @@ let hsView="tickets";
 const SAMPLE=[
   {ref:"Q4WZ1A",film:"Avengers: Doomsday",k:"avengers",cin:"Garden City",scr:"Cinema 1",date:"Fri 18 Dec",time:"18:45",fmt:"3D ATMOS",method:"card",amount:2400,seats:["H9","H10"],used:true,at:"Scanned 18 Dec · 18:31",sample:1},
   {ref:"7KQ2MD",film:"Dune: Part Three",k:"dune3",cin:"Garden City",scr:"IMAX · Cinema 5",date:"Sat 19 Dec",time:"19:00",fmt:"IMAX",method:"mpesa",amount:3200,seats:["F7","F8"],used:true,at:"Scanned 19 Dec · 18:44",sample:1}];
-function openHist(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#hist").classList.contains("on"))openHist(true)});const real=bookings(),list=real.length?real.map(b=>Object.assign({},b,{seats:b.codes.map(([,t])=>t.row+t.seat),at:b.used?"Scanned "+new Date(b.at).toLocaleDateString("en-KE",{day:"numeric",month:"short"})+" · "+new Date(b.at).toTimeString().slice(0,5):""})):SAMPLE;
+function openHist(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#hist").classList.contains("on"))openHist(true)});const real=bookings(),list=real.length?real.map(b=>Object.assign({},b,{seats:b.codes.map(([,t])=>t.row+t.seat),at:b.used?"Scanned "+new Date(b.at).toLocaleDateString("en-KE",{day:"numeric",month:"short"})+" · "+new Date(b.at).toTimeString().slice(0,5):""})):(API!==null?[]:SAMPLE);
   const rf=list.filter(b=>b.refunded),up=list.filter(b=>!b.used&&!b.refunded),used=list.filter(b=>b.used&&!b.refunded),spent=list.filter(b=>!b.refunded).reduce((a,b)=>a+b.amount,0);
   const thumb=b=>m(b.k&&F[b.k]?(F[b.k].local?[F[b.k].local[0]]:srcs(b.k)):[],b.k&&F[b.k]?F[b.k].c:["#333","#111"],"");
   const card=(b,u)=>`<div class="hb ${u?"used":""}"><div class="th">${thumb(b)}</div><div class="tx"><b>${b.film}</b><small>${b.cin} · ${b.scr}</small><small>${b.date} · ${b.time} · ${b.fmt.replace("ATMOS","Atmos")}</small>
@@ -1506,7 +1518,7 @@ function openHist(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#h
       ${!u&&b.codes?`<button class="qrb" data-qr="${b.ref}">QR</button>`:""}${b.order?`<button class="qrb" data-ord="${b.ref}" style="margin-left:6px;background:rgba(255,255,255,.12);color:#fff">Tickets</button>`:""}</div>${!u&&b.codes?`<div class="hq" id="hq-${b.ref}">${b.codes.map(([code,t])=>`<div class="q">${qrSVG(code)}<span>${t.row}${t.seat}</span></div>`).join("")}</div>`:""}`;
   $("#hsIn").innerHTML=`<div class="hs-top"><h2 class="disp">History</h2><button class="mclose" id="hsX">Close</button></div>
    <div class="ac-seg big"><button data-hv="tickets" aria-pressed="${hsView==="tickets"}">Tickets</button><button data-hv="tx" aria-pressed="${hsView==="tx"}">Transactions</button></div>
-   ${real.length?"":`<p class="hs-note">${API!==null?(ME?"No bookings on this account yet — sample shown.":"Sample history — your bookings appear here. Sign in from Account to see them on any device."):"Sample history — your own bookings will show here."}</p>`}
+   ${real.length?"":`<p class="hs-note">${API!==null?(ME?"No bookings on this account yet. Tickets you buy show up here.":"Tickets you buy on this device show up here. Sign in from Account to see them on any device."):"Sample history — your own bookings will show here."}</p>`}
    ${hsView==="tickets"?`
      <div class="co-sec"><span class="mk">Upcoming</span>${up.length?up.map(b=>card(b,false)).join(""):`<p class="pf-empty">No upcoming tickets. <button class="tlink" data-tabgo="explore">Find a film</button></p>`}</div>
      <div class="co-sec"><span class="mk">Used</span>${used.length?used.map(b=>card(b,true)).join(""):`<p class="pf-empty">Tickets move here after they're scanned at the gate.</p>`}</div>${rf.length?`<div class="co-sec"><span class="mk">Refunded</span>${rf.map(b=>card(b,true)).join("")}</div>`:""}`
@@ -1591,6 +1603,17 @@ function openSoon(k){const f=F[k],d=relD(k),pg=$("#soon"),src=srcs(k)[0];
 
 /* ===== pages from the original site, redone: About · IMAX · Membership · Careers · Payment status ===== */
 const INFO={
+  help:{img:"jn",k:"Help",t:"Help & FAQ",lead:"Quick answers about tickets, payments and refunds.",
+    body:()=>`<div class="inf-b"><div class="faq">${[
+      ["How do I get my tickets?","Right after you pay they open on screen, they're emailed to you, and they're saved in History on this device. Sign in from Account to see them on any phone or computer."],
+      ["What do I show at the entrance?","The QR code. Each seat has its own code and it works once, so don't share screenshots — whoever scans first gets in."],
+      ["I paid but didn't get tickets","Open Payment status and enter your booking reference or M-Pesa code. If the money came in but the seats were taken, we refund you automatically."],
+      ["Can I cancel or get a refund?","Refunds are handled by the box office. Card refunds take 5–10 working days; M-Pesa refunds usually arrive within minutes."],
+      ["How long are my seats held?","10 minutes while you pay. If the timer runs out the seats go back on sale and you can pick again."],
+      ["Age ratings","16+ and 18+ films need guests of that age or older, and staff may ask for ID at the door."],
+      ["Which payments can I use?","M-Pesa, Visa, Mastercard, Apple Pay and Google Pay."]
+    ].map(([q,a])=>`<details><summary class="disp">${q}</summary><p>${a}</p></details>`).join("")}</div>
+    <div class="inf-b"><span class="mk">Still stuck?</span><p>Ask at the box office of any Century Cinemax, or check your booking under <button class="tlink" data-pg="pay">Payment status</button>.</p></div>`},
   about:{img:"sa",k:"About",t:"Century Cinemax",lead:"East Africa's leading cinema chain. It started in Tanzania and now holds more than 65% of the market.",
     body:()=>`<div class="inf-stats"><div><b>3</b><small>Tanzania</small></div><div><b>3</b><small>Uganda</small></div><div><b>4</b><small>Kenya</small></div><div><b>1</b><small>IMAX in East Africa</small></div></div>
       <div class="inf-b"><span class="mk">Nairobi</span><div class="inf-list">${CIN.map((c,i)=>`<button data-gocin="${i}"><b class="disp">${c.n}</b><span>${c.a.join(" · ")}</span></button>`).join("")}</div></div>
@@ -1668,8 +1691,8 @@ function ddContent(k){const C=CIN[cin];
     return {g:F[n].c.concat(["#5b2bd6","#ff4a7a"]),imgs:ks.slice(0,4).map(x=>srcs(x)[0]),html:`<div class="dd-g">${ks.slice(0,4).map(thumbS).join("")}</div>
       ${row(`<a href="#" data-ddgo="xp:soon">Coming <i>soon</i></a><a href="#" data-ddgo="xp:now">Now <i>playing</i></a>`,"xp:soon")}
       ${cta("Opens "+dShort(relD(n)),F[n].t,`data-soon="${n}"`,["#ffb02e","#ff4a2b"],srcs(n)[0])}`}}
-  if(k==="history"){const real=bookings(),list=(real.length?real.map(b=>({k:b.k,film:b.film,sub:`${b.date} · ${b.codes.map(([,t])=>t.row+t.seat).join(", ")}`,used:b.used})):SAMPLE.map(b=>({k:b.k,film:b.film,sub:b.date+" · "+b.seats.join(", "),used:b.used}))).slice(0,4);
-    return {g:["#2b6cff","#13b5a4"],imgs:list.map(b=>F[b.k]?(F[b.k].local?F[b.k].local[0]:srcs(b.k)[0]):"").filter(Boolean),html:`${real.length?"":`<span class="mk">Sample history</span>`}<div class="dd-g">${list.map(b=>`<button class="dd-it" data-ddgo="tab:history"><span class="th p">${F[b.k]?m(F[b.k].local?[F[b.k].local[0]]:srcs(b.k),F[b.k].c,""):""}</span><span class="tx"><b class="disp">${b.film}</b><small>${b.sub}</small><em>${b.used?"Used":"Valid"}</em></span></button>`).join("")}</div>
+  if(k==="history"){const real=bookings(),list=(real.length?real.map(b=>({k:b.k,film:b.film,sub:`${b.date} · ${b.codes.map(([,t])=>t.row+t.seat).join(", ")}`,used:b.used})):(API!==null?[]:SAMPLE).map(b=>({k:b.k,film:b.film,sub:b.date+" · "+b.seats.join(", "),used:b.used}))).slice(0,4);
+    return {g:["#2b6cff","#13b5a4"],imgs:list.map(b=>F[b.k]?(F[b.k].local?F[b.k].local[0]:srcs(b.k)[0]):"").filter(Boolean),html:`${real.length?"":`<span class="mk">${API!==null?"Your tickets":"Sample history"}</span>`}${!list.length?`<p class="pf-empty" style="margin:0 0 6px">No tickets yet. Book a film and your tickets land here and in your email.</p>`:""}<div class="dd-g">${list.map(b=>`<button class="dd-it" data-ddgo="tab:history"><span class="th p">${F[b.k]?m(F[b.k].local?[F[b.k].local[0]]:srcs(b.k),F[b.k].c,""):""}</span><span class="tx"><b class="disp">${b.film}</b><small>${b.sub}</small><em>${b.used?"Used":"Valid"}</em></span></button>`).join("")}</div>
       ${row(`<a href="#" data-ddgo="tab:history">Tickets</a><a href="#" data-ddgo="tab:history">Transactions</a>`,"tab:history")}
       ${cta("Payment status","Paid but no tickets? Check here",`data-pg="pay"`,["#13b5a4","#3a6bff"],CIM.gc)}`}}
   if(k==="account"){const P=prof(),rem=reminders().filter(x=>F[x]).slice(0,4);
@@ -2155,7 +2178,7 @@ function ledger(){try{return JSON.parse(localStorage.getItem("cc_tickets")||"{}"
 function saveLedger(L){try{localStorage.setItem("cc_tickets",JSON.stringify(L))}catch(e){}}
 function issue(){const L=ledger();B.codes=seatList().map(id=>{const code=`CCX-${B.ref}-${id}`;const s=B.sel.get(id);
     L[code]={name:B.name,age:B.age,film:B.f.t,cin:B.C.n,scr:B.scr,date:fmtD(B.d),time:B.tm,fmt:B.fmt,row:s.R,seat:s.c,type:s.vip?"Premium recliner":"Recliner",ref:B.ref,email:B.email,issued:Date.now(),admitted:null,price:price(s),method:B.method,k:B.k};return code});saveLedger(L)}
-function renderTickets(){if(!B.codes)issue();const seats=seatList(),n=seats.length;
+function renderTickets(){if(API!==null){$("#tkMail").textContent="Email my tickets";$("#tkScan").style.display="none"}if(!B.codes)issue();const seats=seatList(),n=seats.length;
   $("#tkScroll").innerHTML=seats.map((id,i)=>{const s=B.sel.get(id),code=B.codes[i];
     return `<article class="tk"><div class="art">${m(B.f.local?[B.f.local[(i*2)%B.f.local.length]]:srcs(B.k,true),B.f.c,"")}<div class="tt"><small>CENTURY CINEMAX · ${B.C.n.toUpperCase()}</small><h5 class="disp">${B.f.t}</h5></div></div>
       <div class="gr"><div><small>Date</small><b>${B.d.getDate()} ${MN[B.d.getMonth()]}</b></div><div><small>Time</small><b>${B.tm}</b></div><div><small>Screen</small><b>${B.scr.replace("IMAX · ","")}</b></div>
@@ -2178,7 +2201,10 @@ function openMail(){const em=B.email||"you@gmail.com",seats=seatList();
        ${B.codes.map((c,i)=>`<div class="em-tk"><div class="qr">${qrSVG(c)}</div><div><b>Ticket ${i+1} · Seat ${seats[i]}</b><small>${c}</small><small>Show this QR at the entrance. One scan per ticket.</small></div></div>`).join("")}
        <p class="em-f">Doors open 20 minutes before the show. Century Cinemax ${B.C.n}, ${B.C.a.join(", ")}.</p></div></div>`;
   $("#mail").classList.add("on");$("#mail").scrollTop=0}
-$("#tkMail").onclick=openMail;$("#mailX").onclick=()=>$("#mail").classList.remove("on");
+$("#tkMail").onclick=async()=>{if(API===null||!B.order)return openMail();
+  const b=$("#tkMail"),mine=myOrders().find(x=>x.id===B.order.id);b.disabled=true;b.textContent="Sending…";
+  try{const r=await api("/api/orders/"+B.order.id+"/resend",{method:"POST",body:{token:mine?mine.token:""}});toast("Tickets sent to "+r.email)}
+  catch(e){toast(e.message||"Couldn't send the email")}finally{b.disabled=false;b.textContent="Email my tickets"}};$("#mailX").onclick=()=>$("#mail").classList.remove("on");
 
 /* ===== crew scanner ===== */
 let scanStream=null,scanLoop=null,lastCode="",lastAt=0;
