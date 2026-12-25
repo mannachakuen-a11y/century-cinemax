@@ -7,7 +7,7 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 
 // load .env if present (no dependency)
-try { fs.readFileSync(path.join(__dirname, "..", ".env"), "utf8").split(/\r?\n/).forEach((l) => { const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(l); if (m && !(m[1] in process.env)) process.env[m[1]] = m[2].replace(/^["']|["']$/g, ""); }); } catch {}
+try { fs.readFileSync(path.join(__dirname, "..", ".env"), "utf8").split(/\r?\n/).forEach((l) => { const m = /^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/.exec(l); if (m && !(m[1] in process.env)) { let v = m[2].trim(); v = /^["']/.test(v) ? v.replace(/^(["'])(.*)\1.*$/, "$2") : v.replace(/\s+#.*$/, ""); process.env[m[1]] = v; } }); } catch {}
 
 const U = require("./util");
 const { one, all, run, tx } = require("./db");
