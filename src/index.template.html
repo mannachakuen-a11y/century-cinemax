@@ -2053,7 +2053,7 @@ function pollOrder(id,token,onDone){clearTimeout(pollT);const t0=Date.now();
   pollT=setTimeout(step,1500)}
 /* admin panel changes (new films, edits, hidden films, lineups, prices) layered over the built-in listings */
 function applyCatalog(A){if(!A)return;
-  Object.entries(A.films||{}).forEach(([k,f])=>{const o=F[k]||{c:["#3a3a3a","#0d0d0d"],g:"",s:""};
+  Object.entries(A.films||{}).forEach(([k,f])=>{const o=F[k]||{c:["#3a3a3a","#0d0d0d"],g:"",s:"",d:"",r:"TBC"};
     ["t","r","d","g","s","rel","fm","yt"].forEach(x=>{if(f[x]!=null&&f[x]!=="")o[x]=f[x];else if(x==="rel"||x==="fm"||x==="yt")delete o[x]});
     if(f.cast&&f.cast.length)o.cast=f.cast;if(f.c)o.c=f.c;
     if(f.poster){PST["adm:"+k]=f.poster;o.p="adm:"+k;if(!f.hero&&o.ph)delete o.ph}
