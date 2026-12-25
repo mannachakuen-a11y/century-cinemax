@@ -16,7 +16,7 @@ const a = tpl.indexOf("/* ===== DATA"), bEnd = tpl.indexOf("\n", tpl.indexOf("co
 const block = tpl.slice(a, bEnd);
 const data = new Function("DOOMSDAY", "PST", block + "\nreturn {F,CIN,LIVE,PRICE};")([], {});
 const films = {}; Object.entries(data.F).forEach(([k, f]) => (films[k] = { t: f.t, r: f.r, d: f.d || "", rel: f.rel || null, fm: f.fm || null, g: f.g || "", s: f.s || "", yt: f.yt || "", p: f.p || "", c: f.c || null }));
-const catalog = { films, cinemas: data.CIN.map((c) => ({ id: c.id, n: c.n, f: c.f })), live: data.LIVE, price: data.PRICE };
+const catalog = { films, cinemas: data.CIN.map((c) => ({ id: c.id, n: c.n, f: c.f, a: c.a || [] })), live: data.LIVE, price: data.PRICE };
 fs.writeFileSync(R("server", "catalog.json"), JSON.stringify(catalog, null, 1));
 
 // 2) frontend. Default: images are separate, cacheable files in public/img (fast). --inline embeds them (single-file preview).

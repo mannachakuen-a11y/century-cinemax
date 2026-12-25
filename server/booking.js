@@ -159,7 +159,7 @@ function markPaid(orderId, info = {}) {
   });
   if (sendIt) {
     const o = serialize(one("SELECT * FROM orders WHERE id=?", orderId));
-    mail.tickets(Object.assign({}, o, { date: new Date(o.date + "T12:00:00Z").toUTCString().slice(0, 11) }), o.tickets).catch((e) => console.error("[mail]", e));
+    mail.tickets(Object.assign({}, o, { date: niceDate(o.date) }), o.tickets, mailExtra(o)).catch((e) => console.error("[mail]", e));
   }
 }
 function markFailed(orderId, reason) {
@@ -185,6 +185,9 @@ async function refreshPending(o) {
     if (o.provider === "paystack") { const r = await PAY.paystackVerify(o.provider_ref); if (r.state === "paid" && r.currency === "KES") markPaid(o.id, { amount: r.amount, receipt: r.receipt }); else if (r.state === "failed") markFailed(o.id, r.reason); }
   } catch (e) { console.error("[poll]", e.message); }
 }
+
+const niceDate = (d) => { const x = new Date(d + "T12:00:00Z"); return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][x.getUTCDay()] + " " + x.getUTCDate() + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][x.getUTCMonth()]; };
+const mailExtra = (o) => { const c = o.cin && K.cinema(o.cin); return { banner: o.k || null, address: c && c.a && c.a.length ? c.a.join(", ") : "" }; };
 
 /* ---------- refunds ---------- */
 // Paid order → money back, seats released, tickets void. needs_refund orders (paid but seats lost) are refunded
@@ -223,7 +226,7 @@ function finishRefund(orderId, ok, reason) {
   if (ok) {
     run("UPDATE orders SET status='refunded', refund_status='done', refunded_at=? WHERE id=?", U.now(), orderId);
     const s = serialize(one("SELECT * FROM orders WHERE id=?", orderId));
-    mail.refund(Object.assign({}, s, { refund_reason: o.refund_reason })).catch((e) => console.error("[mail]", e));
+    mail.refund(Object.assign({}, s, { refund_reason: o.refund_reason }), false, mailExtra(s)).catch((e) => console.error("[mail]", e));
   } else {
     run("UPDATE orders SET status='needs_refund', refund_status='failed', refund_note=? WHERE id=?", U.clean(reason || "Provider declined the refund", 300), orderId);
   }

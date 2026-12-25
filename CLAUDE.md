@@ -20,5 +20,10 @@ Redesign concept of centurycinemax.co.ke (Nairobi) with a working backend. User 
 - M-Pesa callback URL carries an HMAC (`cbSig`) so forged callbacks are rejected; Paystack webhook checks x-paystack-signature; return URL re-verifies with Paystack.
 - Payment modes: per-method live if keys exist, else simulator (UI shows "Test mode").
 
+## Admin & email
+- `/admin` (ADMIN_PIN): films/posters, lineups, fixed showtimes, prices, orders & refunds, activity log. Overlay stored in `settings` table key `catalog`, applied via `catalog.applyAdmin`; site reads `/api/catalog`.
+- Refunds: `booking.refundOrder` (Paystack API, M-Pesa reversal if initiator creds set, else recorded by hand); `needs_refund` auto-refunds where possible.
+- Emails (server/mail.js) embed logo, film banner (`assets/email/<film>.jpg`, 1120×500, generated from posters) and QR codes as inline `cid:` attachments, so they render without the site being reachable.
+
 ## Not done yet
-- Refund flow for `needs_refund` orders (manual for now), admin dashboard for schedules/prices, Airtel Money direct integration, real Century showtime feed.
+- Airtel Money direct integration, real Century showtime/box-office feed, email banners for admin-added films (falls back to no banner).

@@ -11,12 +11,15 @@ const BASE = () => (process.env.BASE_URL || "http://localhost:" + (process.env.P
 const live = () => !!KEY;
 
 async function sendMail({ to, subject, html, attachments }) {
-  const id = Number(run("INSERT INTO outbox(to_addr,subject,html,status,created_at) VALUES(?,?,?,?,?)", to, subject, html, KEY ? "sending" : "outbox", now()).lastInsertRowid);
+  // the outbox copy (for /dev/outbox) points cid: images at files the dev server can show
+  const preview = html.replace(/src="cid:([\w.-]+)"/g, (m, id) => { const a = (attachments || []).find((x) => x.cid === id); return a ? `src="data:${a.type};base64,${a.content.toString("base64")}"` : m; });
+  const id = Number(run("INSERT INTO outbox(to_addr,subject,html,status,created_at) VALUES(?,?,?,?,?)", to, subject, preview, KEY ? "sending" : "outbox", now()).lastInsertRowid);
   if (!KEY) return { id, queued: true };
   try {
     const r = await fetch("https://api.resend.com/emails", {
       method: "POST", headers: { Authorization: "Bearer " + KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: FROM, to: [to], subject, html, attachments: (attachments || []).map((a) => ({ filename: a.filename, content: a.content.toString("base64") })) }),
+      // images ride along as inline attachments (content_id) so they show without the site being online
+      body: JSON.stringify({ from: FROM, to: [to], subject, html, attachments: (attachments || []).map((a) => Object.assign({ filename: a.filename, content: a.content.toString("base64") }, a.cid ? { content_id: a.cid, content_type: a.type } : {})) }),
     });
     if (!r.ok) throw new Error("Resend " + r.status + " " + (await r.text()).slice(0, 200));
     run("UPDATE outbox SET status='sent' WHERE id=?", id);
@@ -28,36 +31,61 @@ async function sendMail({ to, subject, html, attachments }) {
   }
 }
 
-const shell = (inner) => `<!doctype html><html><body style="margin:0;background:#000;font-family:Helvetica,Arial,sans-serif;color:#fff">
-<div style="max-width:560px;margin:0 auto;padding:28px 20px">
-<div style="font-weight:800;letter-spacing:.02em;font-size:20px;margin-bottom:22px"><span style="font-size:10px;color:#c9302c">century</span> <span style="color:#e3262b">CINE</span><span style="color:#e3262b;font-size:24px">MAX</span></div>
-${inner}
-<p style="margin-top:30px;font-size:11px;color:#777">Century Cinemax · Nairobi</p></div></body></html>`;
+/* ---------- design: black card, logo, film banner, condensed caps (matches the site) ---------- */
+const fs = require("node:fs"), path = require("node:path");
+const EMAIL_DIR = path.join(__dirname, "..", "assets", "email");
+const fileImg = (name, cid, type) => { const f = path.join(EMAIL_DIR, name); return fs.existsSync(f) ? { filename: name, cid, type, content: fs.readFileSync(f) } : null; };
+const FONT = `'Archivo','Helvetica Neue',Helvetica,Arial,sans-serif`;
+const HEAD = `font-family:${FONT};font-weight:800;text-transform:uppercase;letter-spacing:-.01em;line-height:1;color:#fff`;
+const LABEL = `font-family:${FONT};font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#9a9a9a`;
+function shell(inner, { banner, footer } = {}) {
+  const atts = [fileImg("logo.png", "cc-logo", "image/png")];
+  const ban = banner ? fileImg(banner + ".jpg", "cc-banner", "image/jpeg") : null; if (ban) atts.push(ban);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" rel="stylesheet"></head>
+<body style="margin:0;padding:0;background:#ffffff">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;background:#000000;border-radius:10px;overflow:hidden;font-family:${FONT};color:#ffffff">
+<tr><td style="padding:18px 20px 16px"><img src="cid:cc-logo" width="110" height="32" alt="Century Cinemax" style="display:block;border:0;height:32px;width:auto"></td></tr>
+${ban ? `<tr><td style="padding:0;line-height:0"><img src="cid:cc-banner" width="560" alt="" style="display:block;width:100%;height:auto;border:0"></td></tr>` : ""}
+<tr><td style="padding:${ban ? "6px" : "4px"} 20px 22px">${inner}
+<p style="font-family:${FONT};font-size:11px;line-height:1.5;color:#8a8a8a;margin:20px 0 0">${footer || "Century Cinemax · Nairobi"}</p></td></tr>
+</table></td></tr></table></body></html>`;
+  return { html, attachments: atts.filter(Boolean) };
+}
 
 function loginCode(to, code) {
-  return sendMail({ to, subject: `${code} is your Century Cinemax code`, html: shell(`<p style="font-size:13px;color:#bbb;margin:0 0 6px">Your sign-in code</p>
-  <p style="font-size:42px;font-weight:800;letter-spacing:.18em;margin:0 0 14px">${code}</p><p style="font-size:12px;color:#999">It expires in 10 minutes. If you didn't ask for it, ignore this email.</p>`) });
+  const { html, attachments } = shell(`<p style="${LABEL};margin:0 0 10px">Your sign-in code</p>
+  <p style="${HEAD};font-size:46px;letter-spacing:.14em;margin:0 0 14px">${code}</p>
+  <p style="font-size:13px;line-height:1.5;color:#bdbdbd;margin:0">It expires in 10 minutes. If you didn't ask for it, you can ignore this email.</p>`);
+  return sendMail({ to, subject: `${code} is your Century Cinemax code`, html, attachments });
 }
 
-function tickets(order, tix) {
-  const rows = [["Guest", `${esc(order.name)} · ${order.age}`], ["Cinema", `${esc(order.cinema)} · ${esc(order.screen)}`], ["Date", esc(order.date)], ["Time", `${esc(order.time)} · ${esc(order.fmt)}`], ["Seats", tix.map((t) => t.seat).join(", ")], ["Paid", `KES ${order.amount.toLocaleString("en-KE")} · ${esc(order.methodName || order.method)}${order.receipt ? " · " + esc(order.receipt) : ""}`]];
-  const html = shell(`<p style="font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#aaa;margin:0">Booking confirmed · ${order.ref}</p>
-  <h1 style="font-size:34px;line-height:1;margin:8px 0 18px;text-transform:uppercase">${esc(order.film)}</h1>
-  <table style="width:100%;border-collapse:collapse;font-size:13px">${rows.map(([a, b]) => `<tr><td style="padding:8px 0;color:#999;border-bottom:1px solid #222;width:90px">${a}</td><td style="padding:8px 0;border-bottom:1px solid #222">${b}</td></tr>`).join("")}</table>
-  ${tix.map((t, i) => `<div style="margin-top:16px;background:#fff;color:#000;border-radius:14px;padding:14px;display:flex;gap:14px;align-items:center">
-    <img src="${BASE()}/api/qr/${encodeURIComponent(t.code)}.png" width="132" height="132" alt="QR ${t.code}" style="display:block">
-    <div><b style="font-size:15px">Ticket ${i + 1} · Seat ${t.seat}</b><br><span style="font-size:11px;font-family:monospace">${t.code}</span><br><span style="font-size:11px;color:#555">Show this at the entrance. One scan per ticket.</span></div></div>`).join("")}
-  <p style="font-size:12px;color:#999;margin-top:18px">Doors open 20 minutes before the show. Your tickets are also in History on the website.</p>`);
-  return sendMail({ to: order.email, subject: `Your tickets: ${order.film} · ${order.date}, ${order.time}`, html, attachments: tix.map((t) => ({ filename: `ticket-${t.seat}.png`, content: qrPNG(t.code) })) });
+const row = (a, b) => `<tr><td style="padding:11px 0;border-top:1px solid #222;font-size:12px;color:#9a9a9a;width:42%">${a}</td><td style="padding:11px 0;border-top:1px solid #222;font-size:12px;font-weight:700;color:#ffffff">${b}</td></tr>`;
+function tickets(order, tix, extra = {}) {
+  const tbl = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:16px">
+    ${row("Guest", `${esc(order.name)} · ${order.age}`)}${row("Cinema", `${esc(order.cinema)} · ${esc(order.screen)}`)}${row("Date", esc(order.date))}
+    ${row("Time", `${esc(order.time)} · ${esc(order.fmt)}`)}${row("Seats", esc(tix.map((t) => t.seat).join(", ")))}${row("Paid", `KES ${Number(order.amount).toLocaleString("en-KE")} · ${esc(order.methodName || order.method)}`)}
+    <tr><td colspan="2" style="border-top:1px solid #222;font-size:0;line-height:0">&nbsp;</td></tr></table>`;
+  const cards = tix.map((t, i) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:${i ? 10 : 18}px;background:#ffffff;border-radius:10px"><tr>
+    <td width="112" style="padding:16px 0 16px 18px;vertical-align:middle"><img src="cid:qr${i}" width="96" height="96" alt="QR code ${esc(t.code)}" style="display:block;border:0;width:96px;height:96px"></td>
+    <td style="padding:16px 18px 16px 16px;vertical-align:middle;color:#000000;font-family:${FONT}"><b style="font-size:14px">Ticket ${i + 1} · Seat ${esc(t.seat)}</b><br>
+      <span style="font-family:ui-monospace,Menlo,Consolas,monospace;font-size:10.5px;color:#666">${esc(t.code)}</span><br>
+      <span style="font-size:11.5px;color:#333">Show this QR at the entrance. One scan per ticket.</span></td></tr></table>`).join("");
+  const { html, attachments } = shell(`<p style="${LABEL};margin:0">Booking confirmed · ${esc(order.ref)}</p>
+  <h1 style="${HEAD};font-size:30px;margin:10px 0 0">${esc(order.film)}</h1>${tbl}${cards}`,
+    { banner: extra.banner, footer: `Doors open 20 minutes before the show.${extra.address ? " Century Cinemax " + esc(order.cinema) + ", " + esc(extra.address) + "." : ""}` });
+  tix.forEach((t, i) => attachments.push({ filename: `ticket-${t.seat}.png`, cid: "qr" + i, type: "image/png", content: qrPNG(t.code, 6, 2) }));
+  return sendMail({ to: order.email, subject: `Your tickets: ${order.film} · ${order.date}, ${order.time}`, html, attachments });
 }
 
-function refund(o, pending) {
-  const html = shell(`<p style="font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#aaa;margin:0">Refund · ${esc(o.ref)}</p>
-  <h1 style="font-size:30px;line-height:1;margin:8px 0 16px;text-transform:uppercase">${esc(o.film)}</h1>
-  <p style="font-size:14px;line-height:1.5;margin:0 0 10px">${pending ? "We've started" : "We've sent"} a refund of <b>KES ${Number(o.amount).toLocaleString("en-KE")}</b> to your ${esc(o.methodName || o.method)}.</p>
-  ${o.refund_reason ? `<p style="font-size:13px;color:#bbb;margin:0 0 10px">Reason: ${esc(o.refund_reason)}</p>` : ""}
-  <p style="font-size:12px;color:#999;line-height:1.5">${o.method === "mpesa" ? "M-Pesa refunds usually arrive within minutes." : "Card refunds can take 5–10 working days to show on your statement."} Your tickets for this booking no longer work.</p>`);
-  return sendMail({ to: o.email, subject: `Refund for ${o.film} · ${o.ref}`, html });
+function refund(o, pending, extra = {}) {
+  const { html, attachments } = shell(`<p style="${LABEL};margin:0">Refund · ${esc(o.ref)}</p>
+  <h1 style="${HEAD};font-size:30px;margin:10px 0 16px">${esc(o.film)}</h1>
+  <p style="font-size:14px;line-height:1.55;margin:0 0 10px;color:#fff">${pending ? "We've started" : "We've sent"} a refund of <b>KES ${Number(o.amount).toLocaleString("en-KE")}</b> to your ${esc(o.methodName || o.method)}.</p>
+  ${o.refund_reason ? `<p style="font-size:13px;color:#bdbdbd;margin:0 0 10px">Reason: ${esc(o.refund_reason)}</p>` : ""}
+  <p style="font-size:12px;color:#9a9a9a;line-height:1.55;margin:0">${o.method === "mpesa" ? "M-Pesa refunds usually arrive within minutes." : "Card refunds can take 5–10 working days to show on your statement."} The tickets for this booking no longer work.</p>`, { banner: extra.banner });
+  return sendMail({ to: o.email, subject: `Refund for ${o.film} · ${o.ref}`, html, attachments });
 }
 
 module.exports = { sendMail, loginCode, tickets, refund, live, BASE };
