@@ -399,5 +399,7 @@ const server = http.createServer(async (req, res) => {
 
 setInterval(() => { try { BK.sweep(); } catch (e) { console.error("[sweep]", e); } }, 30e3).unref();
 BK.sweep();
+function lanUrls() { const out = []; for (const list of Object.values(require("node:os").networkInterfaces())) for (const n of list || []) if (n.family === "IPv4" && !n.internal) out.push(`http://${n.address}:${PORT}`); return out; }
+if (require.main === module) server.once("listening", () => setImmediate(() => { const lan = lanUrls(); if (lan.length) console.log("On your phone (same Wi-Fi): " + lan.join("  or  ")); }));
 if (require.main === module) server.listen(PORT, () => console.log(`Century Cinemax on http://localhost:${PORT}  ·  payments: ${PAY.methods().map((m) => m.id + (m.live ? "(live)" : "(test)")).join(" ")}  ·  mail: ${mail.live() ? "Resend" : "outbox (/dev/outbox)"}`));
 module.exports = server;

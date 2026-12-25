@@ -2151,7 +2151,7 @@ async function payLive(){
   try{
     if(!B.hold)B.hold=await api("/api/holds",{method:"POST",body:{showtimeId:B.sid,seats:seatList()}});
     const r=await api("/api/checkout",{method:"POST",body:{holdId:B.hold.holdId,name:B.name,age:B.age,email:B.email,phone:F2.phone,method:B.method}});
-    rememberOrder(r.orderId,r.token);B.pending={id:r.orderId,token:r.token};saveProf({name:B.name,age:B.age,email:B.email});
+    rememberOrder(r.orderId,r.token);B.pending={id:r.orderId,token:r.token};saveProf({name:B.name,age:B.age,email:B.email,...((B.method==="mpesa"||B.method==="airtel")&&F2.phone.replace(/\D/g,"").length===9?{phone:"0"+F2.phone.replace(/\D/g,"")}:{})});
     if(r.next==="redirect"){$("#procH").textContent="Opening secure checkout";$("#procP").textContent="Taking you to Paystack…";$("#procOv").classList.add("on");location.href=r.redirect;return}
     $("#procH").textContent=mob?"Check your phone":B.method==="card"?"Authorising card":"Confirm with "+nm;
     $("#procP").textContent=mob?`${nm} request sent to +254 ${F2.phone} for ${KES(B.hold.amount)}. Enter your PIN on the prompt.`:`Confirming ${KES(B.hold.amount)}…`;
@@ -2163,7 +2163,7 @@ async function payLive(){
   finally{$("#coPay").disabled=false}}
 $("#procCancel").onclick=()=>{clearTimeout(pT);clearTimeout(pollT);$("#procOv").classList.remove("on");
   if(API!==null&&B.pending){api(`/api/orders/${B.pending.id}/cancel`,{method:"POST",body:{token:B.pending.token}}).catch(()=>{});B.hold=null;B.pending=null}toast("Payment cancelled")};
-function success(){$("#procOv").classList.remove("on");clearInterval(holdT);saveProf({name:B.name,age:B.age,email:B.email});paintAv();
+function success(){$("#procOv").classList.remove("on");clearInterval(holdT);saveProf({name:B.name,age:B.age,email:B.email,...((B.method==="mpesa"||B.method==="airtel")&&F2.phone.replace(/\D/g,"").length===9?{phone:"0"+F2.phone.replace(/\D/g,"")}:{})});paintAv();
   if(!B.order)B.ref=(hsh(B.k+B.tm+seatList().join()+Date.now())%2176782336).toString(36).toUpperCase().padStart(6,"0");
   const cols=["#22c55e","#f59e0b","#3b82f6","#ef4444","#a855f7","#06b6d4","#eab308"];
   $("#badge").querySelectorAll("i.c").forEach(x=>x.remove());
