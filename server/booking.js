@@ -83,7 +83,7 @@ function serialize(o) {
   const st = K.parseSid(o.showtime_id) || {};
   return { id: o.id, ref: o.ref, status: o.status, film: o.film, k: st.k || null, cin: st.cin || null, cinema: o.cinema, screen: o.screen, date: o.date, time: o.time, fmt: o.fmt,
     seats: JSON.parse(o.seats || "[]"), lines: JSON.parse(o.lines || "[]"), amount: o.amount, method: o.method, methodName: METHOD_NAME[o.method] || o.method, provider: o.provider,
-    receipt: o.receipt, name: o.name, age: o.age, email: o.email, createdAt: o.created_at, paidAt: o.paid_at, failReason: o.fail_reason,
+    receipt: o.receipt, refund: o.refund_status ? { status: o.refund_status, reason: o.refund_reason, at: o.refunded_at } : null, name: o.name, age: o.age, email: o.email, createdAt: o.created_at, paidAt: o.paid_at, failReason: o.fail_reason,
     tickets: tix.map((t) => ({ code: t.code, seat: t.seat, row: t.row, num: t.num, type: t.type, price: t.price, admittedAt: t.admitted_at })) };
 }
 
@@ -137,6 +137,7 @@ async function checkout(body, user) {
 
 function markPaid(orderId, info = {}) {
   let sendIt = false;
+  setImmediate(() => autoRefund(orderId));
   tx(() => {
     const o = one("SELECT * FROM orders WHERE id=?", orderId); if (!o || o.status === "paid") return;
     if (info.amount != null && Number(info.amount) < o.amount) { run("UPDATE orders SET status='needs_refund', fail_reason=? WHERE id=?", "Amount mismatch: paid " + info.amount, orderId); return; }
@@ -185,6 +186,56 @@ async function refreshPending(o) {
   } catch (e) { console.error("[poll]", e.message); }
 }
 
+/* ---------- refunds ---------- */
+// Paid order → money back, seats released, tickets void. needs_refund orders (paid but seats lost) are refunded
+// automatically where the provider allows it; everything else goes through the admin panel.
+async function refundOrder(orderId, { reason, by = "admin", manualRef, note, force } = {}) {
+  const o = one("SELECT * FROM orders WHERE id=?", orderId); if (!o) throw new U.HttpError(404, "Order not found");
+  if (o.status === "refunded") throw new U.HttpError(409, "Already refunded");
+  if (o.status === "refund_pending") throw new U.HttpError(409, "A refund is already on its way");
+  if (!["paid", "needs_refund"].includes(o.status)) throw new U.HttpError(409, "Only paid orders can be refunded");
+  const admitted = one("SELECT COUNT(*) n FROM tickets WHERE order_id=? AND admitted_at IS NOT NULL", o.id).n;
+  if (admitted && !force) throw new U.HttpError(409, `${admitted} ticket${admitted > 1 ? "s were" : " was"} already scanned at the gate — tick "refund anyway" to continue`);
+  const why = U.clean(reason || o.fail_reason || "Refund", 200);
+  const manual = manualRef != null;
+  if (!manual && PAY.refundMode(o) !== "auto") throw new U.HttpError(400, "This payment can't be refunded automatically — refund it in the M-Pesa portal, then record it here");
+  // void first so the seats/tickets can't be used while the money moves
+  tx(() => {
+    run("UPDATE orders SET status='refund_pending', refund_status='pending', refund_reason=? WHERE id=?", why, o.id);
+    run("DELETE FROM seat_locks WHERE order_id=? OR (hold_id=? AND kind='sold')", o.id, o.hold_id);
+  });
+  try {
+    const r = manual ? { state: "done", ref: U.clean(manualRef, 60) || "manual" } : await PAY.refund(o, mail.BASE() + "/api/payments/mpesa/reversal?o=" + o.id + "&s=" + cbSig("rv" + o.id));
+    run("UPDATE orders SET refund_ref=?, refund_note=? WHERE id=?", r.ref, U.clean(note || (manual ? "Recorded by hand" : ""), 300), o.id);
+    if (r.state === "done") finishRefund(o.id, true); else run("UPDATE orders SET refund_status='processing' WHERE id=?", o.id);
+    audit(by, "refund", `${o.ref} ${o.amount} ${manual ? "manual" : o.provider} — ${why}`);
+    return serialize(one("SELECT * FROM orders WHERE id=?", o.id));
+  } catch (e) {
+    // money didn't move: put the order back (seats stay released — they may already be resold)
+    run("UPDATE orders SET status=?, refund_status='failed', refund_note=? WHERE id=?", o.status === "needs_refund" ? "needs_refund" : "paid", U.clean(e.message, 300), o.id);
+    if (o.status === "paid") run("UPDATE orders SET status='needs_refund', fail_reason=? WHERE id=?", "Refund failed: " + U.clean(e.message, 150), o.id);
+    audit(by, "refund_failed", `${o.ref} — ${e.message}`);
+    throw e;
+  }
+}
+function finishRefund(orderId, ok, reason) {
+  const o = one("SELECT * FROM orders WHERE id=?", orderId); if (!o || o.status !== "refund_pending") return;
+  if (ok) {
+    run("UPDATE orders SET status='refunded', refund_status='done', refunded_at=? WHERE id=?", U.now(), orderId);
+    const s = serialize(one("SELECT * FROM orders WHERE id=?", orderId));
+    mail.refund(Object.assign({}, s, { refund_reason: o.refund_reason })).catch((e) => console.error("[mail]", e));
+  } else {
+    run("UPDATE orders SET status='needs_refund', refund_status='failed', refund_note=? WHERE id=?", U.clean(reason || "Provider declined the refund", 300), orderId);
+  }
+}
+async function autoRefund(orderId) {
+  if (process.env.AUTO_REFUND === "0") return;
+  const o = one("SELECT * FROM orders WHERE id=?", orderId);
+  if (!o || o.status !== "needs_refund" || o.refund_status || PAY.refundMode(o) !== "auto") return;
+  try { await refundOrder(orderId, { reason: o.fail_reason, by: "auto" }); } catch (e) { console.error("[refund]", e.message); }
+}
+const audit = (who, action, detail) => run("INSERT INTO audit(who,action,detail,created_at) VALUES(?,?,?,?)", who, action, U.clean(detail, 500), U.now());
+
 /* ---------- housekeeping ---------- */
 function sweep() {
   const t = U.now();
@@ -197,4 +248,4 @@ function sweep() {
   });
 }
 
-module.exports = { cbSig, schedule, seatsResponse, createHold, releaseHold, checkout, markPaid, markFailed, cancelOrder, refreshPending, serialize, codeOk, ticketCode, sweep, METHOD_NAME };
+module.exports = { refundOrder, finishRefund, autoRefund, audit, cbSig, schedule, seatsResponse, createHold, releaseHold, checkout, markPaid, markFailed, cancelOrder, refreshPending, serialize, codeOk, ticketCode, sweep, METHOD_NAME };

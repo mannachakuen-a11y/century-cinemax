@@ -2,7 +2,7 @@
 "use strict";
 const os = require("node:os"), path = require("node:path"), fs = require("node:fs");
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "ccx-")), "t.db");
-process.env.PAYMENTS_MODE = "simulate"; process.env.SEED_SALES = "0"; process.env.STAFF_PIN = "1111"; process.env.PORT = "0";
+process.env.PAYMENTS_MODE = "simulate"; process.env.SEED_SALES = "0"; process.env.STAFF_PIN = "1111"; process.env.ADMIN_PIN = "admin-test-pin"; process.env.PORT = "0";
 require("node:child_process").execFileSync(process.execPath, [path.join(__dirname, "..", "build.js")]);
 const test = require("node:test"), assert = require("node:assert");
 const server = require("../server/index.js");
@@ -51,4 +51,30 @@ test("email-code sign in sees past bookings", async () => {
   assert.equal((await call("POST", "/api/auth/verify", { email: "ann@example.com", code: "000000" }, "ann")).status, 400);
   assert.equal((await call("POST", "/api/auth/verify", { email: "ann@example.com", code: s.devCode }, "ann")).status, 200);
   const b = (await call("GET", "/api/me/bookings", null, "ann")).body; assert.equal(b.orders.length, 1);
+});
+
+test("admin: add a film, put it on, set times, refund a booking", async () => {
+  assert.equal((await call("GET", "/api/admin/state", null, "admin")).status, 401);
+  assert.equal((await call("POST", "/api/admin/login", { pin: "nope" }, "admin")).status, 401);
+  assert.equal((await call("POST", "/api/admin/login", { pin: "admin-test-pin" }, "admin")).status, 200);
+  const png = "data:image/png;base64," + require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "assets", "icons", "icon-192.png")).toString("base64");
+  const up = await call("POST", "/api/admin/upload", { data: png }, "admin"); assert.equal(up.status, 200); assert.match(up.body.url, /^\/uploads\//);
+  assert.equal((await call("PUT", "/api/admin/films/testfilm", { t: "Test Film", r: "PG", poster: up.body.url }, "admin")).status, 200);
+  assert.equal((await call("PUT", "/api/admin/lineup/sa", { lineup: [["testfilm", ["2D"]]] }, "admin")).status, 200);
+  const today = (await call("GET", "/api/config")).body.today, end = new Date(Date.parse(today) + 3 * 864e5).toISOString().slice(0, 10);
+  assert.equal((await call("PUT", "/api/admin/times", { cin: "sa", film: "testfilm", fmt: "2D", rules: [{ from: today, to: end, t: [["23:55", "Screen 3"]] }] }, "admin")).status, 200);
+  const cat = (await call("GET", "/api/catalog")).body; assert.equal(cat.films.testfilm.t, "Test Film");
+  const sch = (await call("GET", "/api/schedule?cinema=sa&days=2")).body.showtimes.filter((s) => s.film === "testfilm");
+  assert.ok(sch.length && sch.every((s) => s.time === "23:55" && s.screen === "Screen 3"));
+  const st = sch.find((s) => !s.past); assert.ok(st, "a future show");
+  const h = await call("POST", "/api/holds", { showtimeId: st.id, seats: ["E5"] });
+  const c = await call("POST", "/api/checkout", { holdId: h.body.holdId, name: "Ref Und", age: 30, email: "r@example.com", method: "card" });
+  await sleep(3000);
+  assert.equal((await call("GET", `/api/orders/${c.body.orderId}?t=${c.body.token}`)).body.status, "paid");
+  assert.equal((await call("POST", `/api/admin/orders/${c.body.orderId}/refund`, { reason: "Show cancelled" })).status, 401);
+  const r = await call("POST", `/api/admin/orders/${c.body.orderId}/refund`, { reason: "Show cancelled" }, "admin");
+  assert.equal(r.status, 200); assert.equal(r.body.status, "refunded");
+  assert.ok(!(await call("GET", `/api/showtimes/${st.id}/seats`)).body.taken.includes("E5"), "seat freed");
+  assert.equal((await call("POST", `/api/admin/orders/${c.body.orderId}/refund`, {}, "admin")).status, 409);
+  assert.equal((await call("POST", "/api/staff/scan", { code: r.body.tickets[0].code, force: true }, "crew")).body.result, "bad", "refunded ticket no longer admits");
 });

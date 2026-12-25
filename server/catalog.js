@@ -4,6 +4,27 @@
 const path = require("node:path");
 const fs = require("node:fs");
 const C = JSON.parse(fs.readFileSync(path.join(__dirname, "catalog.json"), "utf8"));
+const BASE = JSON.parse(JSON.stringify(C)); // what the code ships with; the admin panel layers changes on top
+
+/* ---------- admin overlay ----------
+   { films:   { key: {t,r,d,g,s,rel,fm,yt,poster,hero,cast,c} },   new films or edits to shipped ones
+     hidden:  [key],                                               taken off the site (old tickets still work)
+     lineup:  { cinemaId: [[key,[formats]]] },                     what each cinema is showing
+     times:   { "cin|key|fmt": [{from,to,days,t:[[HH:MM,screen]]}] } fixed times; replace generated ones in that range
+     prices:  {std,fx,vip,imax} } */
+let ADMIN = { films: {}, hidden: [], lineup: {}, times: {}, prices: {} };
+const FILM_FIELDS = ["t", "r", "d", "g", "s", "rel", "fm", "yt", "poster", "hero", "cast", "c"];
+function applyAdmin(o) {
+  ADMIN = Object.assign({ films: {}, hidden: [], lineup: {}, times: {}, prices: {} }, o || {});
+  const hidden = new Set(ADMIN.hidden);
+  C.films = {};
+  for (const [k, f] of Object.entries(BASE.films)) C.films[k] = Object.assign({}, f);
+  for (const [k, f] of Object.entries(ADMIN.films)) C.films[k] = Object.assign(C.films[k] || {}, { t: f.t, r: f.r || "TBC", d: f.d || "", rel: f.rel || null, fm: f.fm || null });
+  C.cinemas = BASE.cinemas.map((c) => Object.assign({}, c, { f: (ADMIN.lineup[c.id] || c.f).filter(([k]) => C.films[k] && !hidden.has(k)) }));
+  C.price = Object.assign({}, BASE.price, ADMIN.prices);
+  C.hidden = [...hidden];
+}
+const getAdmin = () => ADMIN;
 const { todayEAT, minutesNowEAT, addDays } = require("./util");
 
 const hsh = (s) => { let x = 2166136261; for (let i = 0; i < s.length; i++) { x ^= s.charCodeAt(i); x = Math.imul(x, 16777619); } return x >>> 0; };
@@ -34,6 +55,8 @@ const film = (id) => C.films[id];
 
 // Times for one film/format/date at one cinema — same rules the old frontend used, now on the server.
 function timesFor(cin, k, fmt, date) {
+  const A = (ADMIN.times[`${cin}|${k}|${fmt}`] || []).find((r) => date >= r.from && date <= r.to);
+  if (A) { const wd = new Date(date + "T12:00:00Z").getUTCDay(); return { live: true, admin: true, list: !A.days || !A.days.length || A.days.includes(wd) ? A.t.map(([t, s]) => ({ t, s })) : [] }; }
   const L = C.live[`${cin}|${k}|${fmt}`];
   const [y, m, d] = date.split("-").map(Number);
   // Live times read off centurycinemax.co.ke cover a fixed range of December days; outside it we generate a schedule.
@@ -73,4 +96,4 @@ function seededTaken(st, seats) {
   return out;
 }
 
-module.exports = { C, DAYS, layout, seatsFor, priceOf, cinema, film, timesFor, sid, parseSid, startsAt, bookable, seededTaken, todayEAT, minutesNowEAT, addDays };
+module.exports = { C, BASE, FILM_FIELDS, applyAdmin, getAdmin, DAYS, layout, seatsFor, priceOf, cinema, film, timesFor, sid, parseSid, startsAt, bookable, seededTaken, todayEAT, minutesNowEAT, addDays };

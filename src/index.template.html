@@ -1437,7 +1437,7 @@ document.addEventListener("click",e=>{
   else if(t.dataset.mn!=null){if(t.dataset.toast){e.preventDefault();toast(t.dataset.toast)}closeMenu();closeCM()}
 });
 function runSearch(){const q=$("#sIn").value.trim().toLowerCase();
-  const keys=Object.keys(F).filter(k=>!q||F[k].t.toLowerCase().includes(q));
+  const keys=Object.keys(F).filter(k=>!F[k].hidden).filter(k=>!q||F[k].t.toLowerCase().includes(q));
   const soon=[];
   $("#sRes").innerHTML=keys.map((k,i)=>{const at=CIN.filter(c=>c.f.some(x=>x[0]===k)).map(c=>c.n);return `<button class="sr" data-open="${k}" style="animation-delay:${i*25}ms">${m(srcs(k),F[k].c,"")}<div><b>${F[k].t}</b></div></button>`}).join("")+
    soon.map(([t,d])=>`<div class="sr" style="opacity:1"><div class="m" style="background:var(--s2)"></div><div><b>${t}</b></div></div>`).join("")||`<div class="sr-empty">No films match "${q}".</div>`}
@@ -1499,19 +1499,19 @@ const SAMPLE=[
   {ref:"Q4WZ1A",film:"Avengers: Doomsday",k:"avengers",cin:"Garden City",scr:"Cinema 1",date:"Fri 18 Dec",time:"18:45",fmt:"3D ATMOS",method:"card",amount:2400,seats:["H9","H10"],used:true,at:"Scanned 18 Dec · 18:31",sample:1},
   {ref:"7KQ2MD",film:"Dune: Part Three",k:"dune3",cin:"Garden City",scr:"IMAX · Cinema 5",date:"Sat 19 Dec",time:"19:00",fmt:"IMAX",method:"mpesa",amount:3200,seats:["F7","F8"],used:true,at:"Scanned 19 Dec · 18:44",sample:1}];
 function openHist(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#hist").classList.contains("on"))openHist(true)});const real=bookings(),list=real.length?real.map(b=>Object.assign({},b,{seats:b.codes.map(([,t])=>t.row+t.seat),at:b.used?"Scanned "+new Date(b.at).toLocaleDateString("en-KE",{day:"numeric",month:"short"})+" · "+new Date(b.at).toTimeString().slice(0,5):""})):SAMPLE;
-  const up=list.filter(b=>!b.used),used=list.filter(b=>b.used),spent=list.reduce((a,b)=>a+b.amount,0);
+  const rf=list.filter(b=>b.refunded),up=list.filter(b=>!b.used&&!b.refunded),used=list.filter(b=>b.used&&!b.refunded),spent=list.filter(b=>!b.refunded).reduce((a,b)=>a+b.amount,0);
   const thumb=b=>m(b.k&&F[b.k]?(F[b.k].local?[F[b.k].local[0]]:srcs(b.k)):[],b.k&&F[b.k]?F[b.k].c:["#333","#111"],"");
   const card=(b,u)=>`<div class="hb ${u?"used":""}"><div class="th">${thumb(b)}</div><div class="tx"><b>${b.film}</b><small>${b.cin} · ${b.scr}</small><small>${b.date} · ${b.time} · ${b.fmt.replace("ATMOS","Atmos")}</small>
-      <div class="st">${b.seats.map(x=>`<span>${x}</span>`).join("")}${u?`<em>Used</em>`:`<em class="ok">Valid</em>`}</div>${u?`<small class="sc">${b.at}</small>`:""}</div>
+      <div class="st">${b.seats.map(x=>`<span>${x}</span>`).join("")}${b.refunded?`<em>${b.order&&b.order.status==="refund_pending"?"Refund on its way":"Refunded"}</em>`:u?`<em>Used</em>`:`<em class="ok">Valid</em>`}</div>${u?`<small class="sc">${b.at}</small>`:""}</div>
       ${!u&&b.codes?`<button class="qrb" data-qr="${b.ref}">QR</button>`:""}${b.order?`<button class="qrb" data-ord="${b.ref}" style="margin-left:6px;background:rgba(255,255,255,.12);color:#fff">Tickets</button>`:""}</div>${!u&&b.codes?`<div class="hq" id="hq-${b.ref}">${b.codes.map(([code,t])=>`<div class="q">${qrSVG(code)}<span>${t.row}${t.seat}</span></div>`).join("")}</div>`:""}`;
   $("#hsIn").innerHTML=`<div class="hs-top"><h2 class="disp">History</h2><button class="mclose" id="hsX">Close</button></div>
    <div class="ac-seg big"><button data-hv="tickets" aria-pressed="${hsView==="tickets"}">Tickets</button><button data-hv="tx" aria-pressed="${hsView==="tx"}">Transactions</button></div>
    ${real.length?"":`<p class="hs-note">${API!==null?(ME?"No bookings on this account yet — sample shown.":"Sample history — your bookings appear here. Sign in from Account to see them on any device."):"Sample history — your own bookings will show here."}</p>`}
    ${hsView==="tickets"?`
      <div class="co-sec"><span class="mk">Upcoming</span>${up.length?up.map(b=>card(b,false)).join(""):`<p class="pf-empty">No upcoming tickets. <button class="tlink" data-tabgo="explore">Find a film</button></p>`}</div>
-     <div class="co-sec"><span class="mk">Used</span>${used.length?used.map(b=>card(b,true)).join(""):`<p class="pf-empty">Tickets move here after they're scanned at the gate.</p>`}</div>`
+     <div class="co-sec"><span class="mk">Used</span>${used.length?used.map(b=>card(b,true)).join(""):`<p class="pf-empty">Tickets move here after they're scanned at the gate.</p>`}</div>${rf.length?`<div class="co-sec"><span class="mk">Refunded</span>${rf.map(b=>card(b,true)).join("")}</div>`:""}`
    :`<div class="hs-sum"><div><small>Total spent</small><b>${KES(spent)}</b></div><div><small>Bookings</small><b>${list.length}</b></div></div>
-     <div class="co-sec"><span class="mk">All payments</span><div class="txl">${list.map(b=>`<div class="tr"><span class="lg">${(PM.find(p=>p.id===b.method)||PM[0]).lg}</span><span class="mid"><b>${b.film}</b><small>${b.date} · ${PMN(b.method)} · Ref ${b.ref}</small></span><span class="amt"><b>${KES(b.amount)}</b><small>Paid</small></span></div>`).join("")}</div></div>`}`;
+     <div class="co-sec"><span class="mk">All payments</span><div class="txl">${list.map(b=>`<div class="tr"><span class="lg">${(PM.find(p=>p.id===b.method)||PM[0]).lg}</span><span class="mid"><b>${b.film}</b><small>${b.date} · ${PMN(b.method)} · Ref ${b.ref}</small></span><span class="amt"><b>${KES(b.amount)}</b><small>${b.refunded?"Refunded":"Paid"}</small></span></div>`).join("")}</div></div>`}`;
   $("#hsX").onclick=()=>goTab("home");
   $$("#hsIn [data-hv]").forEach(b=>b.onclick=()=>{hsView=b.dataset.hv;openHist()});
   $$("#hsIn [data-qr]").forEach(b=>b.onclick=()=>$("#hq-"+b.dataset.qr).classList.toggle("on"));
@@ -1521,7 +1521,7 @@ function openHist(fresh){if(API!==null&&!fresh)loadBookings().then(()=>{if($("#h
 
 /* ===== explore: Coming Soon / Now Playing deck (clone of the reference video) ===== */
 let xpDay=0,xpMode="soon";
-const SOONK=()=>Object.keys(F).filter(k=>{const d=relD(k);return d&&d>base}).sort((a,b)=>relD(a)-relD(b));
+const SOONK=()=>Object.keys(F).filter(k=>{if(F[k].hidden)return false;const d=relD(k);return d&&d>base}).sort((a,b)=>relD(a)-relD(b));
 const dShort=d=>`${d.getDate()} ${MN[d.getMonth()]}${d.getFullYear()!==base.getFullYear()?" "+String(d.getFullYear()).slice(2):""}`;
 function xpLabel(i){return i===0?"Today":i===1?"Tomorrow":DN[dayDate(i).getDay()]+" "+dayDate(i).getDate()}
 const chev='<svg class="i" style="width:12px;height:12px" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>';
@@ -1681,7 +1681,7 @@ function ddContent(k){const C=CIN[cin];
       ${row(`<a href="#cinemas" data-ddgo="#cinemas">All <i>cinemas</i></a><a href="#" data-pg="imax">IMAX</a>`,"#cinemas")}
       ${cta("Century IMAX","Garden City · the only IMAX in East Africa",`data-pg="imax"`,CIN[0].g,CIM.gc2)}`}}
   if(k==="search"){return {g:["#2a2a2a","#555"].concat(C.g),imgs:[],html:`<div class="dd-s"><svg class="i"><use href="#i-search"/></svg><input id="ddS" placeholder="Search films" autocomplete="off"></div><div class="dd-g" id="ddR"></div>`}}}
-function ddSearch(){const q=($("#ddS").value||"").trim().toLowerCase();const ks=Object.keys(F).filter(k=>!q||F[k].t.toLowerCase().includes(q)).slice(0,q?8:4);
+function ddSearch(){const q=($("#ddS").value||"").trim().toLowerCase();const ks=Object.keys(F).filter(k=>!F[k].hidden).filter(k=>!q||F[k].t.toLowerCase().includes(q)).slice(0,q?8:4);
   $("#ddR").innerHTML=ks.length?ks.map(k=>relD(k)&&relD(k)>base&&!CIN.some(c=>c.f.some(x=>x[0]===k))?thumbS(k):thumbF(k,F[k].g)).join(""):`<p class="pf-empty">No films match “${q}”.</p>`;ddPaint()}
 function ddPaint(){const bg=$("#ddbg"),src=ddImgs[ddI%Math.max(1,ddImgs.length)];if(!src)return;const im=new Image();im.alt="";im.onload=()=>{bg.appendChild(im);requestAnimationFrame(()=>im.classList.add("on"));[...bg.querySelectorAll("img")].slice(0,-2).forEach(x=>x.remove())};im.src=src}
 function ddTint(g,t){const a=g[t%g.length],b=g[(t+1)%g.length],c=g[(t+2)%g.length];
@@ -2007,12 +2007,12 @@ function schedFor(ci,k,fmt,day){const S=SCHED[CIN[ci].id];if(!S){if(BOOT!=="offl
 const myOrders=()=>{try{return JSON.parse(localStorage.getItem("cc_orders")||"[]")}catch(e){return []}};
 function rememberOrder(id,token){const a=myOrders().filter(x=>x.id!==id);a.unshift({id,token});try{localStorage.setItem("cc_orders",JSON.stringify(a.slice(0,50)))}catch(e){}}
 const dispDate=iso=>{const d=new Date(iso+"T12:00:00");return `${DN[d.getDay()]} ${d.getDate()} ${MN[d.getMonth()]}`};
-function toBooking(o){return {ref:o.ref,film:o.film,k:o.k,cin:o.cinema,scr:o.screen,date:dispDate(o.date),time:o.time,fmt:o.fmt,method:o.method,issued:o.paidAt||o.createdAt,amount:o.amount,order:o,
+function toBooking(o){return {refunded:o.status!=="paid",ref:o.ref,film:o.film,k:o.k,cin:o.cinema,scr:o.screen,date:dispDate(o.date),time:o.time,fmt:o.fmt,method:o.method,issued:o.paidAt||o.createdAt,amount:o.amount,order:o,
   codes:o.tickets.map(t=>[t.code,{row:t.row,seat:t.num,admitted:t.admittedAt}]),used:o.tickets.length>0&&o.tickets.every(t=>t.admittedAt),at:Math.max(0,...o.tickets.map(t=>t.admittedAt||0))}}
 async function loadBookings(){if(API===null)return;const out=new Map();
   try{if(ME){(await api("/api/me/bookings")).orders.forEach(o=>out.set(o.id,o))}
     const mine=myOrders();if(mine.length)(await api("/api/orders/lookup",{method:"POST",body:{orders:mine}})).orders.forEach(o=>out.set(o.id,o))}catch(e){console.warn(e)}
-  BKS=[...out.values()].filter(o=>o.status==="paid").sort((a,b)=>(b.paidAt||b.createdAt)-(a.paidAt||a.createdAt)).map(toBooking)}
+  BKS=[...out.values()].filter(o=>["paid","refunded","refund_pending"].includes(o.status)).sort((a,b)=>(b.paidAt||b.createdAt)-(a.paidAt||a.createdAt)).map(toBooking)}
 async function loadMe(){if(API===null)return;try{ME=(await api("/api/me")).user}catch(e){ME=null}}
 function meToProf(){if(!ME)return null;const p=ME.prefs||{};return {name:ME.name,age:ME.age,email:ME.email,phone:ME.phone,notif:p.notif,seat:p.seat,pay:p.pay,member:ME.member,signedIn:true}}
 function patchMe(o){if(!ME)return;const b={};["name","age","phone","member"].forEach(k=>{if(k in o)b[k]=o[k]});if(o.notif||o.seat||o.pay)b.prefs={notif:o.notif??(ME.prefs||{}).notif,seat:o.seat??(ME.prefs||{}).seat,pay:o.pay??(ME.prefs||{}).pay};
@@ -2028,8 +2028,21 @@ function pollOrder(id,token,onDone){clearTimeout(pollT);const t0=Date.now();
   const step=async()=>{try{const o=await api(`/api/orders/${id}?t=${encodeURIComponent(token)}`);
       if(o.status==="pending"&&Date.now()-t0<180e3){pollT=setTimeout(step,2000);return}onDone(o)}catch(e){if(Date.now()-t0<180e3){pollT=setTimeout(step,3000)}else onDone({status:"failed",failReason:e.message})}};
   pollT=setTimeout(step,1500)}
+/* admin panel changes (new films, edits, hidden films, lineups, prices) layered over the built-in listings */
+function applyCatalog(A){if(!A)return;
+  Object.entries(A.films||{}).forEach(([k,f])=>{const o=F[k]||{c:["#3a3a3a","#0d0d0d"],g:"",s:""};
+    ["t","r","d","g","s","rel","fm","yt"].forEach(x=>{if(f[x]!=null&&f[x]!=="")o[x]=f[x];else if(x==="rel"||x==="fm"||x==="yt")delete o[x]});
+    if(f.cast&&f.cast.length)o.cast=f.cast;if(f.c)o.c=f.c;
+    if(f.poster){PST["adm:"+k]=f.poster;o.p="adm:"+k;if(!f.hero&&o.ph)delete o.ph}
+    if(f.hero){PST["admh:"+k]=f.hero;o.ph="admh:"+k}
+    F[k]=o});
+  (A.hidden||[]).forEach(k=>{if(F[k])F[k].hidden=1});
+  CIN.forEach(c=>{if(A.lineup&&A.lineup[c.id])c.f=A.lineup[c.id];c.f=c.f.filter(([k])=>F[k]&&!F[k].hidden)});
+  if(A.prices)Object.assign(PRICE,A.prices);
+  renderRows();renderShops()}
 async function bootBackend(){if(API===null)return;
   try{CFG=await api("/api/config");BOOT="online"}catch(e){console.warn("API offline",e);BOOT="offline";return}
+  try{applyCatalog(await api("/api/catalog"))}catch(e){console.warn("catalog",e)}
   await loadMe();paintAv();loadSchedule(cin);loadBookings();
   document.body.classList.toggle("testmode",!!CFG.testMode);
   const m=/^#order=(o_[\w-]+)/.exec(location.hash);

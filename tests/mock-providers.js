@@ -18,6 +18,12 @@ http.createServer(async (req, res) => {
   }
   if (u.pathname === "/mpesa/stkpushquery/v1/query") return json({ ResultCode: "0", ResultDesc: "ok" });
   if (u.pathname === "/transaction/initialize") { tx.set(body.reference, body); console.log("Paystack init", body.reference, body.amount, body.currency); return json({ status: true, data: { reference: body.reference, authorization_url: body.callback_url + "?reference=" + encodeURIComponent(body.reference) } }); }
+  if (u.pathname === "/refund") { console.log("Paystack refund", body.transaction); return json({ status: true, data: { id: 9001, status: "processed" } }); }
+  if (u.pathname === "/mpesa/reversal/v1/request") {
+    console.log("M-Pesa reversal", body.TransactionID, body.Amount);
+    setTimeout(() => fetch(body.ResultURL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ Result: { ResultCode: 0, ResultDesc: "Reversal accepted", TransactionID: "RV" + body.TransactionID } }) }).catch(() => {}), 500);
+    return json({ ResponseCode: "0", ConversationID: "AG_mock_1", ResponseDescription: "Accept the service request successfully." });
+  }
   if (u.pathname.startsWith("/transaction/verify/")) { const ref = decodeURIComponent(u.pathname.split("/").pop()), t = tx.get(ref); return json({ status: true, data: t ? { status: "success", amount: t.amount, currency: t.currency, reference: ref } : { status: "failed" } }); }
   json({ status: false, message: "not mocked" }, 404);
 }).listen(9099, () => console.log("mock providers on :9099"));

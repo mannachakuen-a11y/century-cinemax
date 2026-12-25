@@ -21,17 +21,23 @@ const PROD = process.env.NODE_ENV === "production";
 const PORT = Number(process.env.PORT || 8080);
 const STAFF_PIN = process.env.STAFF_PIN || (PROD ? "" : "4321");
 if (PROD && !STAFF_PIN) throw new Error("STAFF_PIN must be set in production");
+const ADMIN_PIN = process.env.ADMIN_PIN || (PROD ? "" : "admin2026");
+if (PROD && ADMIN_PIN.length < 8) throw new Error("ADMIN_PIN (8+ characters) must be set in production");
+const { uploads: UPLOADS } = require("./db");
+// admin changes to films / lineups / showtimes / prices live in the database and are applied at start-up
+try { K.applyAdmin(JSON.parse((one("SELECT value FROM settings WHERE key='catalog'") || {}).value || "{}")); } catch (e) { console.error("[admin] bad catalog settings", e.message); K.applyAdmin({}); }
 
 /* ---------- sessions ---------- */
 function session(req, kind) {
-  const c = U.cookies(req)[kind === "staff" ? "cc_staff" : "cc_s"]; if (!c) return null;
+  const c = U.cookies(req)[COOKIE[kind]]; if (!c) return null;
   const s = one("SELECT * FROM sessions WHERE token_hash=? AND kind=? AND expires_at>?", U.sha256(c), kind, U.now());
   return s || null;
 }
+const COOKIE = { user: "cc_s", staff: "cc_staff", admin: "cc_admin" };
 function currentUser(req) { const s = session(req, "user"); return s ? one("SELECT * FROM users WHERE id=?", s.user_id) : null; }
 function newSession(userId, kind, days) {
   const t = U.token(32); run("INSERT INTO sessions(token_hash,user_id,kind,expires_at) VALUES(?,?,?,?)", U.sha256(t), userId, kind, U.now() + days * 864e5);
-  return U.setCookie(kind === "staff" ? "cc_staff" : "cc_s", t, days * 86400);
+  return U.setCookie(COOKIE[kind], t, days * 86400);
 }
 const pubUser = (u) => u && { email: u.email, name: u.name || "", age: u.age || "", phone: u.phone || "", cinema: u.cinema || "", prefs: JSON.parse(u.prefs || "{}"), reminders: JSON.parse(u.reminders || "[]"), member: !!u.member };
 const ip = (req) => (req.headers["x-forwarded-for"] || "").split(",")[0].trim() || req.socket.remoteAddress || "";
@@ -152,7 +158,7 @@ route("PATCH", "/api/me", (req, q, p, body) => {
 });
 route("GET", "/api/me/bookings", (req) => {
   const u = currentUser(req); if (!u) throw new U.HttpError(401, "Sign in first");
-  return { orders: all("SELECT * FROM orders WHERE (user_id=? OR email=?) AND status IN ('paid','needs_refund') ORDER BY created_at DESC LIMIT 100", u.id, u.email).map(BK.serialize) };
+  return { orders: all("SELECT * FROM orders WHERE (user_id=? OR email=?) AND status IN ('paid','needs_refund','refund_pending','refunded') ORDER BY created_at DESC LIMIT 100", u.id, u.email).map(BK.serialize) };
 });
 route("POST", "/api/membership/interest", (req, q, p, body) => {
   const u = currentUser(req), email = U.clean(body.email || (u && u.email), 200).toLowerCase();
@@ -191,6 +197,128 @@ route("GET", "/api/staff/stats", (req) => {
   return { date: today, issued: r.issued || 0, admitted: r.admitted || 0 };
 });
 
+/* M-Pesa reversal result (refunds) */
+route("POST", "/api/payments/mpesa/reversal", (req, q, p, body) => {
+  const oid = String(q.get("o") || "");
+  if (!U.safeEq(String(q.get("s") || ""), BK.cbSig("rv" + oid))) throw new U.HttpError(401, "Bad callback signature");
+  const r = PAY.parseReversalResult(body); if (r) BK.finishRefund(oid, r.ok, r.reason);
+  return { ResultCode: 0, ResultDesc: "Accepted" };
+});
+
+/* ---------- admin panel API ---------- */
+const needAdmin = (req) => { if (!session(req, "admin")) throw new U.HttpError(401, "Admin sign-in needed"); };
+const FMTS = ["IMAX", "3D ATMOS", "2D ATMOS", "3D", "2D", "MAX", "Infinity Vision 3D"];
+const HM = /^([01]\d|2[0-3]):[0-5]\d$/, DAY = /^\d{4}-\d{2}-\d{2}$/;
+function saveCatalog(next, who, what) {
+  run("INSERT INTO settings(key,value,updated_at) VALUES('catalog',?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at", JSON.stringify(next), U.now());
+  K.applyAdmin(next); BK.audit(who, "catalog", what);
+}
+const adminCopy = () => JSON.parse(JSON.stringify(K.getAdmin()));
+function adminState() {
+  const A = K.getAdmin(), films = {};
+  for (const k of new Set([...Object.keys(K.BASE.films), ...Object.keys(A.films)])) {
+    const base = K.BASE.films[k] || {}, ov = A.films[k] || {};
+    films[k] = Object.assign({ key: k, custom: !K.BASE.films[k], hidden: A.hidden.includes(k), edited: !!A.films[k] }, base, ov, { poster: ov.poster || (K.C.posters || {})[k] || "" });
+  }
+  return { films, admin: A, cinemas: K.BASE.cinemas.map((c) => ({ id: c.id, n: c.n, base: c.f, lineup: A.lineup[c.id] || c.f })), formats: FMTS, prices: K.C.price, basePrices: K.BASE.price, today: U.todayEAT(),
+    refunds: { mpesa: PAY.MPESA() ? (PAY.MPESA_REVERSAL() ? "auto" : "manual") : "test", card: PAY.PAYSTACK() ? "auto" : "test" } };
+}
+route("POST", "/api/admin/login", (req, q, p, body, res) => {
+  U.rateLimit("admin:" + ip(req), 6, 15 * 60e3);
+  if (!ADMIN_PIN || !U.safeEq(String(body.pin || ""), ADMIN_PIN)) throw new U.HttpError(401, "Wrong passcode");
+  res.setHeader("Set-Cookie", newSession(0, "admin", 0.5)); BK.audit("admin", "login", ip(req)); return { ok: true };
+});
+route("POST", "/api/admin/logout", (req, q, p, body, res) => { const c = U.cookies(req).cc_admin; if (c) run("DELETE FROM sessions WHERE token_hash=?", U.sha256(c)); res.setHeader("Set-Cookie", U.setCookie("cc_admin", "", 0)); return { ok: true }; });
+route("GET", "/api/admin/me", (req) => ({ admin: !!session(req, "admin") }));
+route("GET", "/api/admin/state", (req) => { needAdmin(req); return adminState(); });
+
+// films: create / edit / hide / restore
+route("PUT", "/api/admin/films/:key", (req, q, p, body) => {
+  needAdmin(req);
+  const k = String(p.key).toLowerCase(); if (!/^[a-z0-9-]{2,30}$/.test(k)) throw new U.HttpError(400, "Film ID: 2–30 letters, numbers or dashes");
+  const f = {}, b = body || {};
+  f.t = U.clean(b.t, 90); if (f.t.length < 1) throw new U.HttpError(400, "Add a title");
+  f.r = U.clean(b.r, 8) || "TBC"; f.d = U.clean(b.d, 12); f.g = U.clean(b.g, 20); f.s = U.clean(b.s, 400);
+  f.rel = b.rel ? String(b.rel) : null; if (f.rel && !DAY.test(f.rel)) throw new U.HttpError(400, "Release date must be YYYY-MM-DD");
+  f.fm = FMTS.includes(b.fm) ? b.fm : null;
+  f.yt = (String(b.yt || "").match(/(?:v=|youtu\.be\/|embed\/|^)([\w-]{11})(?:\b|$)/) || [])[1] || "";
+  for (const x of ["poster", "hero"]) { const v = String(b[x] || ""); if (v && !/^\/(uploads|img)\/[\w./-]+(\?v=\w+)?$/.test(v)) throw new U.HttpError(400, "Upload the image first"); f[x] = v; }
+  f.cast = Array.isArray(b.cast) ? b.cast.map((x) => U.clean(x, 40)).filter(Boolean).slice(0, 8) : [];
+  if (Array.isArray(b.c) && b.c.length === 2 && b.c.every((x) => /^#[0-9a-f]{6}$/i.test(x))) f.c = b.c;
+  const A = adminCopy(); A.films[k] = f;
+  saveCatalog(A, "admin", (K.BASE.films[k] ? "edit film " : "add film ") + k); return adminState();
+});
+route("POST", "/api/admin/films/:key/hide", (req, q, p, body) => {
+  needAdmin(req); const k = String(p.key); if (!K.C.films[k]) throw new U.HttpError(404, "Unknown film");
+  const A = adminCopy(); A.hidden = A.hidden.filter((x) => x !== k); if (body.hidden) A.hidden.push(k);
+  saveCatalog(A, "admin", (body.hidden ? "hide " : "show ") + k); return adminState();
+});
+route("POST", "/api/admin/films/:key/reset", (req, q, p) => {
+  needAdmin(req); const k = String(p.key), A = adminCopy();
+  if (!K.BASE.films[k]) { // custom film: delete it everywhere
+    if (one("SELECT 1 FROM orders WHERE showtime_id LIKE ? AND status IN ('paid','pending')", "%~" + k + "~%")) throw new U.HttpError(409, "This film has bookings — hide it instead");
+    for (const c of Object.keys(A.lineup)) A.lineup[c] = A.lineup[c].filter(([x]) => x !== k);
+    for (const key of Object.keys(A.times)) if (key.split("|")[1] === k) delete A.times[key];
+    A.hidden = A.hidden.filter((x) => x !== k);
+  }
+  delete A.films[k]; saveCatalog(A, "admin", "reset film " + k); return adminState();
+});
+// what a cinema is showing
+route("PUT", "/api/admin/lineup/:cin", (req, q, p, body) => {
+  needAdmin(req); const c = K.BASE.cinemas.find((x) => x.id === p.cin); if (!c) throw new U.HttpError(404, "Unknown cinema");
+  const list = (Array.isArray(body.lineup) ? body.lineup : []).map(([k, f]) => [String(k), (Array.isArray(f) ? f : []).filter((x) => FMTS.includes(x))]).filter(([k, f]) => K.C.films[k] && f.length);
+  if (list.some(([, f]) => f.includes("IMAX")) && !c.imax && c.id !== "gc") throw new U.HttpError(400, "Only Garden City has an IMAX screen");
+  const A = adminCopy(); if (body.reset) delete A.lineup[c.id]; else A.lineup[c.id] = list;
+  saveCatalog(A, "admin", "lineup " + c.id); return adminState();
+});
+// fixed showtimes for a cinema / film / format over a date range
+route("PUT", "/api/admin/times", (req, q, p, body) => {
+  needAdmin(req);
+  const cin = String(body.cin || ""), k = String(body.film || ""), fmt = String(body.fmt || "");
+  if (!K.cinema(cin) || !K.C.films[k] || !FMTS.includes(fmt)) throw new U.HttpError(400, "Pick a cinema, film and format");
+  const rules = (Array.isArray(body.rules) ? body.rules : []).slice(0, 20).map((r) => {
+    if (!DAY.test(r.from) || !DAY.test(r.to) || r.to < r.from) throw new U.HttpError(400, "Each block needs a from and to date");
+    const t = (Array.isArray(r.t) ? r.t : []).map(([h, s]) => [String(h), U.clean(s, 24) || "Screen 1"]).filter(([h]) => HM.test(h)).sort((a, b) => a[0].localeCompare(b[0])).slice(0, 12);
+    if (!t.length) throw new U.HttpError(400, "Add at least one time (HH:MM)");
+    const days = Array.isArray(r.days) ? r.days.map(Number).filter((d) => d >= 0 && d <= 6) : [];
+    return { from: r.from, to: r.to, days: days.length === 7 ? [] : days, t };
+  });
+  const A = adminCopy(), key = `${cin}|${k}|${fmt}`; if (rules.length) A.times[key] = rules; else delete A.times[key];
+  saveCatalog(A, "admin", "times " + key); return adminState();
+});
+route("PUT", "/api/admin/prices", (req, q, p, body) => {
+  needAdmin(req); const A = adminCopy(), P = {};
+  for (const x of ["std", "fx", "vip", "imax"]) { const v = parseInt(body[x], 10); if (!(v >= 0 && v <= 20000)) throw new U.HttpError(400, "Prices must be 0–20,000 KES"); if (v !== K.BASE.price[x]) P[x] = v; }
+  A.prices = P; saveCatalog(A, "admin", "prices " + JSON.stringify(P)); return adminState();
+});
+// image upload (poster / hero) → data/uploads, served at /uploads/
+route("POST", "/api/admin/upload", (req, q, p, body) => {
+  needAdmin(req);
+  const m = /^data:image\/(png|jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data || "")); if (!m) throw new U.HttpError(400, "Upload a JPG, PNG or WebP image");
+  const buf = Buffer.from(m[2], "base64"); if (buf.length > 6 * 1024 * 1024) throw new U.HttpError(413, "Image must be under 6 MB");
+  const sig = { png: [0x89, 0x50], jpeg: [0xff, 0xd8], webp: [0x52, 0x49] }[m[1]]; if (buf[0] !== sig[0] || buf[1] !== sig[1]) throw new U.HttpError(400, "That file isn't a valid image");
+  const name = crypto.createHash("sha1").update(buf).digest("hex").slice(0, 20) + "." + (m[1] === "jpeg" ? "jpg" : m[1]);
+  fs.writeFileSync(path.join(UPLOADS, name), buf); return { url: "/uploads/" + name };
+});
+// orders & refunds
+route("GET", "/api/admin/orders", (req, q) => {
+  needAdmin(req);
+  const view = String(q.get("view") || "attention"), s = String(q.get("q") || "").trim();
+  const where = { attention: "status IN ('needs_refund','refund_pending')", paid: "status='paid'", refunded: "status IN ('refunded','refund_pending')", all: "status NOT IN ('expired','cancelled')" }[view] || "1";
+  const rows = s ? all(`SELECT * FROM orders WHERE ref=? OR email LIKE ? OR receipt=? OR phone LIKE ? ORDER BY created_at DESC LIMIT 100`, s.toUpperCase().replace(/^CCX-?/, "").slice(0, 6), "%" + s.toLowerCase() + "%", s.toUpperCase(), "%" + s.replace(/\D/g, "").slice(-9) + "%")
+    : all(`SELECT * FROM orders WHERE ${where} ORDER BY created_at DESC LIMIT 200`);
+  const counts = one("SELECT SUM(status='needs_refund') nr, SUM(status='refund_pending') rp, SUM(status='paid') paid, SUM(CASE WHEN status='paid' THEN amount ELSE 0 END) revenue, SUM(CASE WHEN status='refunded' THEN amount ELSE 0 END) refunded FROM orders");
+  return { counts, orders: rows.map((o) => Object.assign(BK.serialize(o), { phone: o.phone, refundMode: PAY.refundMode(o), refundRef: o.refund_ref, refundNote: o.refund_note, showtimeId: o.showtime_id })) };
+});
+route("POST", "/api/admin/orders/:id/refund", async (req, q, p, body) => {
+  needAdmin(req);
+  return BK.refundOrder(p.id, { reason: body.reason, by: "admin", manualRef: body.manual ? String(body.manualRef || "manual") : undefined, note: body.note, force: !!body.force });
+});
+route("GET", "/api/admin/audit", (req) => { needAdmin(req); return { log: all("SELECT * FROM audit ORDER BY id DESC LIMIT 100") }; });
+
+// public: the admin's changes, for the website to layer on top of its built-in listings
+route("GET", "/api/catalog", () => { const A = K.getAdmin(); return { films: A.films, hidden: A.hidden, lineup: A.lineup, prices: K.C.price }; });
+
 /* dev: read emails that would have been sent */
 route("GET", "/dev/outbox", (req, q, p, body, res) => {
   if (PROD) throw new U.HttpError(404, "Not found");
@@ -206,15 +334,16 @@ route("GET", "/dev/outbox", (req, q, p, body, res) => {
 const PUB = path.join(__dirname, "..", "public");
 const cache = new Map();
 function serveStatic(req, res, pathname) {
-  let f = pathname === "/" || pathname === "/scan" ? "/index.html" : pathname;
-  const file = path.normalize(path.join(PUB, f));
-  if (!file.startsWith(PUB) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return false;
-  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon" }[path.extname(file)] || "application/octet-stream";
+  let f = pathname === "/" || pathname === "/scan" ? "/index.html" : pathname === "/admin" ? "/admin.html" : pathname;
+  const root = f.startsWith("/uploads/") ? UPLOADS : PUB; if (root === UPLOADS) f = f.slice(8);
+  const file = path.normalize(path.join(root, f));
+  if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return false;
+  const type = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml", ".json": "application/json", ".webmanifest": "application/manifest+json", ".ico": "image/x-icon", ".webp": "image/webp" }[path.extname(file)] || "application/octet-stream";
   const st = fs.statSync(file), key = file + st.mtimeMs;
   let e = cache.get(key); if (!e) { const buf = fs.readFileSync(file); e = { buf, gz: /^(text|application\/json|image\/svg)/.test(type) ? zlib.gzipSync(buf, { level: 6 }) : null, etag: '"' + crypto.createHash("sha1").update(buf).digest("hex").slice(0, 16) + '"' }; cache.set(key, e); }
   if (req.headers["if-none-match"] === e.etag) { res.writeHead(304); res.end(); return true; }
   const gz = /^(text|application\/json|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers["accept-encoding"] || "");
-  res.writeHead(200, { "Content-Type": type, ETag: e.etag, "Cache-Control": f === "/index.html" ? "no-cache" : f.startsWith("/img/") ? "public, max-age=31536000, immutable" : "public, max-age=3600", ...(gz ? { "Content-Encoding": "gzip" } : {}), Vary: "Accept-Encoding",
+  res.writeHead(200, { "Content-Type": type, ETag: e.etag, "Cache-Control": f === "/index.html" || f === "/admin.html" ? "no-cache" : f.startsWith("/img/") || root === UPLOADS ? "public, max-age=31536000, immutable" : "public, max-age=3600", ...(gz ? { "Content-Encoding": "gzip" } : {}), Vary: "Accept-Encoding",
     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" });
   res.end(req.method === "HEAD" ? undefined : gz ? e.gz : e.buf);
   return true;
@@ -228,7 +357,7 @@ const server = http.createServer(async (req, res) => {
       const r = routes.find((x) => x.method === req.method && x.re.test(pathname));
       if (!r) throw new U.HttpError(404, "Not found");
       let body = {}, raw = Buffer.alloc(0);
-      if (["POST", "PATCH", "PUT"].includes(req.method)) ({ json: body, raw } = await U.readJSON(req));
+      if (["POST", "PATCH", "PUT"].includes(req.method)) ({ json: body, raw } = await U.readJSON(req, pathname === "/api/admin/upload" ? 8 * 1024 * 1024 : undefined));
       const out = await r.fn(req, url.searchParams, r.re.exec(pathname).groups || {}, body, res, raw);
       if (out !== null && !res.headersSent) U.send(res, 200, out);
       return;

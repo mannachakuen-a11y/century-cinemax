@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Admin — Century Cinemax</title>
+<meta name="theme-color" content="#000">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5/wdth.css">
+<style>
+:root{--bg:#000;--s1:#0f0f0f;--s2:#171717;--s3:#222;--line:#232323;--tx:#f4f4f4;--mute:#8a8a8a;--red:#e40000;--ok:#34c759;--warn:#ffb02e;--bad:#ff453a;
+  --f:"Archivo Variable",Archivo,system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;margin:0}
+html{color-scheme:dark}html,body{background:var(--bg);color:var(--tx);font:14px/1.45 var(--f);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+.disp{font-stretch:72%;font-weight:800;text-transform:uppercase;letter-spacing:-.01em;line-height:.9}
+.mk{display:block;font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);margin:0 0 10px}
+a{color:inherit}
+/* top */
+header{position:sticky;top:0;z-index:20;background:rgba(0,0,0,.82);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-bottom:1px solid var(--line)}
+.hd{max-width:1180px;margin:0 auto;padding:14px 20px;display:flex;align-items:center;gap:18px}
+.logo{font-weight:800;font-stretch:72%;font-size:22px;letter-spacing:-.01em;color:var(--red);text-decoration:none;white-space:nowrap}
+.logo small{font-size:10px;letter-spacing:.16em;color:var(--mute);font-stretch:100%;margin-left:8px;font-weight:600}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+nav::-webkit-scrollbar{display:none}
+nav button{padding:8px 13px;border-radius:999px;color:var(--mute);font-weight:600;font-size:13px;white-space:nowrap}
+nav button[aria-pressed=true]{background:#fff;color:#000}
+nav .ct{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:10.5px;margin-left:6px}
+.out{font-size:12px;color:var(--mute);white-space:nowrap}
+main{max-width:1180px;margin:0 auto;padding:30px 20px 120px}
+h1.disp{font-size:clamp(44px,7vw,84px);margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 26px;max-width:640px}
+/* controls */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border-radius:999px;background:#fff;color:#000;font-weight:700;font-size:13px}
+.btn.g{background:var(--s3);color:#fff}
+.btn.r{background:var(--red);color:#fff}
+.btn.sm{height:32px;padding:0 13px;font-size:12px}
+.btn:disabled{opacity:.4;cursor:default}
+.in,select.in,textarea.in{width:100%;height:42px;padding:0 13px;border-radius:12px;background:var(--s2);border:1px solid var(--line);outline:0}
+textarea.in{height:auto;min-height:84px;padding:11px 13px;resize:vertical}
+.in:focus{border-color:#555}
+label.f{display:block}
+label.f>span{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:0 0 6px}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:760px){.g2,.g3,.g4{grid-template-columns:1fr 1fr}.hd{flex-wrap:wrap}nav{order:3;flex-basis:100%}}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:18px;padding:18px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sp{flex:1}
+.seg{display:inline-flex;background:var(--s2);border-radius:999px;padding:3px}
+.seg button{padding:7px 14px;border-radius:999px;font-size:12.5px;font-weight:600;color:var(--mute)}
+.seg button[aria-pressed=true]{background:#fff;color:#000}
+/* stats */
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 22px}
+.stat{background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.stat small{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.stat b{display:block;font-size:30px;font-stretch:72%;font-weight:800;margin-top:4px}
+@media(max-width:760px){.stats{grid-template-columns:1fr 1fr}}
+/* tables/lists */
+.ol{display:flex;flex-direction:column;gap:10px}
+.o{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) auto;gap:16px;align-items:center;background:var(--s1);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.o b{display:block;font-size:15px}
+.o small{display:block;color:var(--mute);font-size:12px}
+.o .amt{text-align:right}
+.o .amt b{font-size:17px}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:var(--s3);color:#ddd;margin-right:4px}
+.pill.ok{background:rgba(52,199,89,.16);color:var(--ok)}.pill.warn{background:rgba(255,176,46,.16);color:var(--warn)}.pill.bad{background:rgba(255,69,58,.16);color:var(--bad)}
+.why{color:var(--warn);font-size:12px;margin-top:4px}
+@media(max-width:760px){.o{grid-template-columns:1fr}.o .amt{text-align:left}}
+.empty{color:var(--mute);padding:28px 0}
+/* films */
+.films{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px}
+.fc{position:relative;text-align:left;border-radius:14px;overflow:hidden;background:var(--s2);border:1px solid var(--line)}
+.fc .im{aspect-ratio:2/3;background:#111 center/cover no-repeat}
+.fc .tx{padding:10px 12px 12px}
+.fc .tx b{display:block;font-size:13.5px;line-height:1.2}
+.fc .tx small{color:var(--mute);font-size:11.5px}
+.fc .tags{position:absolute;left:8px;top:8px;display:flex;gap:4px;flex-wrap:wrap}
+.fc.hid .im{opacity:.3;filter:grayscale(1)}
+.add{display:grid;place-items:center;aspect-ratio:2/3;border:1.5px dashed #333;border-radius:14px;color:var(--mute);font-weight:700}
+/* drawer */
+.dr{position:fixed;inset:0;z-index:50;display:none}
+.dr.on{display:block}
+.dr .bg{position:absolute;inset:0;background:rgba(0,0,0,.6)}
+.dr .pn{position:absolute;right:0;top:0;bottom:0;width:min(560px,100%);background:#0b0b0b;border-left:1px solid var(--line);overflow:auto;padding:22px 22px 60px;animation:sl .28s cubic-bezier(.2,.8,.2,1)}
+@keyframes sl{from{transform:translateX(30px);opacity:0}}
+.dr h2{font-size:42px;margin:0 0 18px}
+.up{display:flex;gap:14px;align-items:flex-end}
+.up .pv{width:110px;aspect-ratio:2/3;border-radius:10px;background:#151515 center/cover;border:1px solid var(--line);flex:none}
+.up .pv.w{width:180px;aspect-ratio:16/9}
+/* lineup */
+.lu{display:flex;flex-direction:column;gap:8px}
+.lu .l{display:flex;gap:12px;align-items:center;background:var(--s2);border-radius:12px;padding:10px 12px}
+.lu .l b{flex:1;font-size:13.5px}
+.chip{padding:6px 11px;border-radius:999px;background:var(--s3);font-size:11.5px;font-weight:700;color:#aaa}
+.chip[aria-pressed=true]{background:#fff;color:#000}
+/* times */
+.blk{background:var(--s2);border-radius:14px;padding:14px;margin:0 0 12px}
+.tt{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tt span{display:inline-flex;align-items:center;gap:6px;padding:6px 6px 6px 11px;border-radius:999px;background:#fff;color:#000;font-weight:700;font-size:12.5px}
+.tt span button{width:20px;height:20px;border-radius:50%;background:#0002;font-size:12px;line-height:1}
+.dw{display:flex;gap:4px;flex-wrap:wrap}
+.log{font:12px/1.6 ui-monospace,Menlo,monospace;color:#bbb}
+.log div{padding:6px 0;border-bottom:1px solid var(--line)}
+/* login */
+.lg{min-height:100vh;display:grid;place-items:center;padding:24px}
+.lg form{width:min(360px,100%)}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);opacity:0;background:#fff;color:#000;padding:11px 18px;border-radius:999px;font-weight:700;font-size:13px;transition:.25s;z-index:99;pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast.err{background:var(--bad);color:#fff}
+.note{font-size:12px;color:var(--mute);margin-top:8px}
+.chk{display:flex;gap:8px;align-items:center;font-size:13px;color:#ccc}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+"use strict";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const KES=n=>"KES "+Number(n||0).toLocaleString("en-KE");
+const DN=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+function toast(m,err){const t=$("#toast");t.textContent=m;t.className="toast on"+(err?" err":"");clearTimeout(t._t);t._t=setTimeout(()=>t.className="toast",2600)}
+async function api(p,o={}){const r=await fetch(p,{method:o.method||"GET",headers:o.body?{"Content-Type":"application/json"}:{},body:o.body?JSON.stringify(o.body):undefined,credentials:"same-origin"});
+  const j=await r.json().catch(()=>({}));if(r.status===401&&p!=="/api/admin/login"){login();throw new Error("Sign in")}if(!r.ok)throw Object.assign(new Error(j.error||"Something went wrong"),{data:j});return j}
+const run=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message,1)}};
+
+let S=null,tab="orders",ov="attention",oq="",ORD=null;
+
+/* ---------- login ---------- */
+function login(){document.title="Admin — Century Cinemax";
+  $("#app").innerHTML=`<div class="lg"><form id="lf"><div class="logo" style="font-size:30px">CINEMAX<small>ADMIN</small></div>
+  <h1 class="disp" style="font-size:64px;margin:18px 0 22px">Sign in</h1>
+  <label class="f"><span>Admin passcode</span><input class="in" id="pin" type="password" autocomplete="current-password" autofocus></label>
+  <button class="btn" style="width:100%;margin-top:14px">Continue</button><p class="note">Set with ADMIN_PIN on the server.</p></form></div>`;
+  $("#lf").onsubmit=run(async e=>{e.preventDefault();await api("/api/admin/login",{method:"POST",body:{pin:$("#pin").value}});boot()})}
+
+/* ---------- shell ---------- */
+async function boot(){try{const me=await api("/api/admin/me");if(!me.admin)return login()}catch(e){return}
+  S=await api("/api/admin/state");await loadOrders();shell()}
+function shell(){
+  const nr=(ORD&&ORD.counts&&(ORD.counts.nr||0))||0;
+  $("#app").innerHTML=`<header><div class="hd"><a class="logo" href="/" target="_blank">CINEMAX<small>ADMIN</small></a>
+   <nav>${[["orders","Orders & refunds",nr],["films","Films"],["times","Showtimes"],["lineup","Cinemas"],["prices","Prices"],["log","Activity"]].map(([k,n,c])=>`<button data-tab="${k}" aria-pressed="${tab===k}">${n}${c?`<span class="ct">${c}</span>`:""}</button>`).join("")}</nav>
+   <button class="out" id="out">Sign out</button></div></header><main id="m"></main><div class="dr" id="dr"><div class="bg"></div><div class="pn" id="pn"></div></div>`;
+  $$("[data-tab]").forEach(b=>b.onclick=()=>{tab=b.dataset.tab;shell()});
+  $("#out").onclick=run(async()=>{await api("/api/admin/logout",{method:"POST",body:{}});login()});
+  $("#dr .bg").onclick=closeDr;
+  ({orders:vOrders,films:vFilms,times:vTimes,lineup:vLineup,prices:vPrices,log:vLog})[tab]()}
+const openDr=h=>{$("#pn").innerHTML=h;$("#dr").classList.add("on");$("#pn").scrollTop=0};
+const closeDr=()=>$("#dr").classList.remove("on");
+const filmsList=()=>Object.values(S.films).sort((a,b)=>a.hidden-b.hidden||a.t.localeCompare(b.t));
+const fname=k=>(S.films[k]||{}).t||k;
+
+/* ---------- orders & refunds ---------- */
+async function loadOrders(){ORD=await api("/api/admin/orders?view="+ov+"&q="+encodeURIComponent(oq))}
+const ST={paid:["Paid","ok"],needs_refund:["Needs refund","bad"],refund_pending:["Refund processing","warn"],refunded:["Refunded",""],pending:["Waiting for payment","warn"],failed:["Failed",""],expired:["Expired",""],cancelled:["Cancelled",""]};
+function vOrders(){const c=ORD.counts||{};
+  $("#m").innerHTML=`<h1 class="disp">Orders</h1><p class="sub">Paid bookings and refunds. Orders land in <b>Needs refund</b> when money came in but the seats were lost (the hold ran out, or the amount didn't match). Card and test payments refund automatically; M-Pesa refunds need the reversal API, or you do them in the M-Pesa portal and record them here.</p>
+   <div class="stats"><div class="stat"><small>Revenue (paid)</small><b>${KES(c.revenue)}</b></div><div class="stat"><small>Paid orders</small><b>${c.paid||0}</b></div><div class="stat"><small>Needs refund</small><b style="color:${c.nr?"var(--bad)":"inherit"}">${c.nr||0}</b></div><div class="stat"><small>Refunded</small><b>${KES(c.refunded)}</b></div></div>
+   <div class="row" style="margin:0 0 16px"><div class="seg">${[["attention","Needs attention"],["paid","Paid"],["refunded","Refunded"],["all","All"]].map(([k,n])=>`<button data-ov="${k}" aria-pressed="${ov===k&&!oq}">${n}</button>`).join("")}</div><span class="sp"></span>
+   <form id="sf" class="row" style="flex:0 1 340px"><input class="in" id="sq" placeholder="Ref, email, phone or M-Pesa code" value="${esc(oq)}"></form></div>
+   <div class="ol">${ORD.orders.length?ORD.orders.map(o=>{const s=ST[o.status]||[o.status,""];return `<div class="o"><div><b>${esc(o.film)}</b><small>${esc(o.cinema)} · ${esc(o.screen)} · ${esc(o.date)} ${esc(o.time)} · ${esc(o.fmt)}</small><small>Seats ${esc(o.seats.join(", "))} · ${esc(o.name)} · ${esc(o.email)}</small>${o.failReason&&o.status!=="paid"?`<div class="why">${esc(o.failReason)}</div>`:""}${o.refundNote&&o.status!=="refunded"?`<div class="why">${esc(o.refundNote)}</div>`:""}</div>
+     <div><span class="pill ${s[1]}">${s[0]}</span><small style="margin-top:6px">Ref <b style="display:inline;font-size:12px">${esc(o.ref)}</b> · ${esc(o.methodName)}${o.receipt?" · "+esc(o.receipt):""}</small><small>${new Date(o.createdAt).toLocaleString("en-KE",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}${o.tickets.some(t=>t.admittedAt)?" · scanned in":""}</small></div>
+     <div class="amt"><b>${KES(o.amount)}</b>${["paid","needs_refund"].includes(o.status)?`<button class="btn sm ${o.status==="needs_refund"?"r":"g"}" style="margin-top:8px" data-rf="${o.id}">Refund</button>`:""}</div></div>`}).join(""):`<p class="empty">${ov==="attention"&&!oq?"Nothing needs attention. 🎬":"No orders here."}</p>`}</div>`;
+  $$("[data-ov]").forEach(b=>b.onclick=run(async()=>{ov=b.dataset.ov;oq="";await loadOrders();vOrders()}));
+  $("#sf").onsubmit=run(async e=>{e.preventDefault();oq=$("#sq").value.trim();await loadOrders();vOrders()});
+  $$("[data-rf]").forEach(b=>b.onclick=()=>refundDr(ORD.orders.find(o=>o.id===b.dataset.rf)))}
+function refundDr(o){const auto=o.refundMode==="auto",scanned=o.tickets.filter(t=>t.admittedAt).length;
+  openDr(`<span class="mk">Refund · ${esc(o.ref)}</span><h2 class="disp">${esc(o.film)}</h2>
+   <div class="card" style="margin:0 0 16px"><div class="row"><b style="font-size:26px;font-stretch:72%;font-weight:800">${KES(o.amount)}</b><span class="sp"></span><span class="pill">${esc(o.methodName)}</span></div>
+   <small style="color:var(--mute)">${esc(o.name)} · ${esc(o.email)}${o.phone?" · "+esc(o.phone):""}<br>${esc(o.cinema)} · ${esc(o.date)} ${esc(o.time)} · Seats ${esc(o.seats.join(", "))}${o.receipt?"<br>Receipt "+esc(o.receipt):""}</small></div>
+   <label class="f"><span>Reason (sent to the customer)</span><input class="in" id="rr" value="${esc(o.status==="needs_refund"?(o.failReason||""):"")}" placeholder="e.g. Show cancelled, customer request"></label>
+   ${auto?`<p class="note" style="margin:10px 0 16px">${o.provider==="simulator"?"Test payment — refunds instantly.":o.provider==="paystack"?"Refunded to the customer's card through Paystack. Takes 5–10 working days to show.":"Sent back through M-Pesa reversal. Usually lands in minutes."}</p>`
+     :`<div class="card" style="margin:12px 0 16px;border-color:#3a2d12"><b style="color:var(--warn)">Refund this one by hand</b><p class="note" style="color:#ccc">${o.provider==="mpesa"?"M-Pesa reversal isn't set up on the server yet. Reverse transaction <b>"+esc(o.receipt||"(no receipt)")+"</b> in the M-Pesa org portal (or send the money back by B2C), then record it here.":"Automatic refunds aren't set up for this payment. Refund it in the provider's dashboard, then record it here."}</p>
+       <label class="f" style="margin-top:10px"><span>Refund reference</span><input class="in" id="rm" placeholder="M-Pesa reversal code or note"></label></div>`}
+   ${scanned?`<label class="chk" style="margin:0 0 14px"><input type="checkbox" id="rfo"> ${scanned} ticket${scanned>1?"s were":" was"} already scanned in — refund anyway</label>`:""}
+   <p class="note" style="margin:0 0 16px">Refunding cancels the tickets and frees the seats. The customer gets an email.</p>
+   <div class="row"><button class="btn r" id="rgo">${auto?"Refund "+KES(o.amount):"Record refund"}</button><button class="btn g" id="rx">Cancel</button></div>`);
+  $("#rx").onclick=closeDr;
+  $("#rgo").onclick=run(async()=>{const b=$("#rgo");b.disabled=true;
+    try{const r=await api("/api/admin/orders/"+o.id+"/refund",{method:"POST",body:{reason:$("#rr").value,manual:!auto,manualRef:auto?undefined:($("#rm").value||"manual"),force:!!($("#rfo")&&$("#rfo").checked)}});
+      toast(r.status==="refunded"?"Refunded":"Refund started — waiting for the provider");closeDr();await loadOrders();shell()}finally{b.disabled=false}})}
+
+/* ---------- films ---------- */
+function vFilms(){
+  $("#m").innerHTML=`<h1 class="disp">Films</h1><p class="sub">Add a film, change a poster, title, rating, trailer or release date. A release date in the future puts it in Coming Soon. To put a film on at a cinema, add it under <b>Cinemas</b>. Hidden films disappear from the site; tickets already sold still work.</p>
+   <div class="films"><button class="add" id="nf">+ Add film</button>${filmsList().map(f=>`<button class="fc ${f.hidden?"hid":""}" data-f="${esc(f.key)}"><div class="im" style="background-image:url('${esc(f.poster)}')"></div><div class="tags">${f.hidden?'<span class="pill bad">Hidden</span>':""}${f.custom?'<span class="pill ok">New</span>':f.edited?'<span class="pill warn">Edited</span>':""}${f.rel&&f.rel>S.today?`<span class="pill">Soon</span>`:""}</div><div class="tx"><b>${esc(f.t)}</b><small>${esc(f.r)}${f.d?" · "+esc(f.d):""}${f.rel?" · "+esc(f.rel):""}</small></div></button>`).join("")}</div>`;
+  $("#nf").onclick=()=>filmDr(null);$$("[data-f]").forEach(b=>b.onclick=()=>filmDr(S.films[b.dataset.f]))}
+async function upload(file){if(!file)return null;if(file.size>6e6)throw new Error("Image must be under 6 MB");
+  const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(file)});
+  return (await api("/api/admin/upload",{method:"POST",body:{data}})).url}
+function filmDr(f){const n=!f;f=f||{key:"",t:"",r:"TBC",d:"",g:"",s:"",rel:"",fm:"",yt:"",poster:"",hero:"",cast:[],c:["#3a3a3a","#0d0d0d"]};
+  openDr(`<span class="mk">${n?"New film":f.custom?"Your film":"Built-in film"}</span><h2 class="disp">${n?"Add film":esc(f.t)}</h2>
+   <div class="grid">
+    <div class="up"><div class="pv" id="pv" style="background-image:url('${esc(f.poster)}')"></div><div style="flex:1"><label class="f"><span>Poster (2:3)</span><input type="file" accept="image/png,image/jpeg,image/webp" id="pf"></label><p class="note">JPG, PNG or WebP, under 6 MB.</p></div></div>
+    <div class="up"><div class="pv w" id="hv" style="background-image:url('${esc(f.hero||"")}')"></div><div style="flex:1"><label class="f"><span>Wide image for the hero (optional)</span><input type="file" accept="image/png,image/jpeg,image/webp" id="hf"></label></div></div>
+    <label class="f"><span>Title</span><input class="in" id="ft" value="${esc(f.t)}"></label>
+    ${n?`<label class="f"><span>Film ID (used in links)</span><input class="in" id="fk" placeholder="e.g. avatar3"></label>`:""}
+    <div class="grid g3"><label class="f"><span>Rating</span><input class="in" id="fr" value="${esc(f.r)}" placeholder="PG, 12A, 16+…"></label><label class="f"><span>Runtime</span><input class="in" id="fd" value="${esc(f.d)}" placeholder="2h 10m"></label><label class="f"><span>Genre</span><input class="in" id="fg" value="${esc(f.g)}"></label></div>
+    <div class="grid g2"><label class="f"><span>Release date</span><input class="in" type="date" id="frel" value="${esc(f.rel||"")}"></label><label class="f"><span>Main format (Coming Soon tag)</span><select class="in" id="ffm"><option value="">—</option>${S.formats.map(x=>`<option ${f.fm===x?"selected":""}>${x}</option>`).join("")}</select></label></div>
+    <label class="f"><span>Trailer (YouTube link)</span><input class="in" id="fyt" value="${f.yt?"https://youtu.be/"+esc(f.yt):""}"></label>
+    <label class="f"><span>Synopsis</span><textarea class="in" id="fs">${esc(f.s)}</textarea></label>
+    <label class="f"><span>Cast (comma separated)</span><input class="in" id="fc" value="${esc((f.cast||[]).join(", "))}"></label>
+    <div class="grid g2"><label class="f"><span>Colour 1</span><input class="in" type="color" id="c1" value="${esc((f.c||[])[0]||"#3a3a3a")}"></label><label class="f"><span>Colour 2</span><input class="in" type="color" id="c2" value="${esc((f.c||[])[1]||"#0d0d0d")}"></label></div>
+   </div>
+   <div class="row" style="margin-top:22px"><button class="btn" id="fsv">${n?"Add film":"Save"}</button><button class="btn g" id="fx">Cancel</button><span class="sp"></span>
+    ${n?"":`<button class="btn g sm" id="fh">${f.hidden?"Show on site":"Hide from site"}</button>${f.custom||f.edited?`<button class="btn g sm" id="frs">${f.custom?"Delete":"Undo my edits"}</button>`:""}`}</div>`);
+  let poster=f.poster&&f.poster.startsWith("/uploads/")?f.poster:"",hero=f.hero||"";
+  $("#pf").onchange=run(async e=>{const u=await upload(e.target.files[0]);if(u){poster=u;$("#pv").style.backgroundImage=`url('${u}')`;toast("Poster uploaded")}});
+  $("#hf").onchange=run(async e=>{const u=await upload(e.target.files[0]);if(u){hero=u;$("#hv").style.backgroundImage=`url('${u}')`;toast("Image uploaded")}});
+  $("#fx").onclick=closeDr;
+  $("#fsv").onclick=run(async()=>{const key=n?($("#fk").value||$("#ft").value).toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,30):f.key;
+    if(n&&S.films[key])throw new Error("A film with that ID already exists");
+    if(n&&!poster)throw new Error("Add a poster");
+    S=await api("/api/admin/films/"+encodeURIComponent(key),{method:"PUT",body:{t:$("#ft").value,r:$("#fr").value,d:$("#fd").value,g:$("#fg").value,rel:$("#frel").value||null,fm:$("#ffm").value||null,yt:$("#fyt").value,s:$("#fs").value,cast:$("#fc").value.split(",").map(x=>x.trim()).filter(Boolean),c:[$("#c1").value,$("#c2").value],poster,hero}});
+    toast(n?"Film added — now put it on at a cinema":"Saved");closeDr();vFilms()});
+  if(!n){$("#fh").onclick=run(async()=>{S=await api(`/api/admin/films/${encodeURIComponent(f.key)}/hide`,{method:"POST",body:{hidden:!f.hidden}});toast(f.hidden?"Back on the site":"Hidden");closeDr();vFilms()});
+    const rs=$("#frs");if(rs)rs.onclick=run(async()=>{if(!confirm(f.custom?"Delete this film?":"Undo your edits to this film?"))return;S=await api(`/api/admin/films/${encodeURIComponent(f.key)}/reset`,{method:"POST",body:{}});toast("Done");closeDr();vFilms()})}}
+
+/* ---------- cinemas: what's showing ---------- */
+let lc=null;
+function vLineup(){lc=lc||S.cinemas[0].id;const c=S.cinemas.find(x=>x.id===lc),cur=new Map(c.lineup.map(([k,f])=>[k,f]));
+  const fm=lc==="gc"?S.formats:S.formats.filter(x=>x!=="IMAX");
+  $("#m").innerHTML=`<h1 class="disp">Cinemas</h1><p class="sub">Choose what each cinema is showing, and in which formats. Showtimes are generated automatically unless you set fixed times under <b>Showtimes</b>.</p>
+   <div class="row" style="margin:0 0 16px"><div class="seg">${S.cinemas.map(x=>`<button data-lc="${x.id}" aria-pressed="${x.id===lc}">${esc(x.n)}</button>`).join("")}</div></div>
+   <div class="lu">${filmsList().filter(f=>!f.hidden).map(f=>`<div class="l" data-k="${esc(f.key)}"><b>${esc(f.t)}${f.rel&&f.rel>S.today?` <span class="pill">Opens ${esc(f.rel)}</span>`:""}</b>${fm.map(x=>`<button class="chip" data-fm="${esc(x)}" aria-pressed="${(cur.get(f.key)||[]).includes(x)}">${esc(x)}</button>`).join("")}</div>`).join("")}</div>
+   <div class="row" style="margin-top:18px"><button class="btn" id="lsv">Save ${esc(c.n)}</button><button class="btn g" id="lrs">Back to the original line-up</button></div>`;
+  $$("[data-lc]").forEach(b=>b.onclick=()=>{lc=b.dataset.lc;vLineup()});
+  $$(".lu .chip").forEach(b=>b.onclick=()=>b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true"));
+  $("#lsv").onclick=run(async()=>{const lineup=$$(".lu .l").map(l=>[l.dataset.k,[...l.querySelectorAll('.chip[aria-pressed="true"]')].map(b=>b.dataset.fm)]).filter(([,f])=>f.length);
+    S=await api("/api/admin/lineup/"+lc,{method:"PUT",body:{lineup}});toast("Saved — live on the site now");vLineup()});
+  $("#lrs").onclick=run(async()=>{if(!confirm("Undo all line-up changes for this cinema?"))return;S=await api("/api/admin/lineup/"+lc,{method:"PUT",body:{reset:true}});toast("Reset");vLineup()})}
+
+/* ---------- showtimes ---------- */
+let tc=null,tk=null,tf=null;
+function vTimes(){tc=tc||S.cinemas[0].id;const c=S.cinemas.find(x=>x.id===tc);
+  if(!c.lineup.some(([k])=>k===tk)){tk=(c.lineup[0]||[])[0]||null}
+  const ent=c.lineup.find(([k])=>k===tk);if(!ent||!ent[1].includes(tf))tf=ent?ent[1][0]:null;
+  const key=`${tc}|${tk}|${tf}`,rules=JSON.parse(JSON.stringify((S.admin.times||{})[key]||[]));
+  $("#m").innerHTML=`<h1 class="disp">Showtimes</h1><p class="sub">Set the real times for a film. For the dates you cover here, these replace the automatic schedule; outside them the site keeps generating times. Seats already sold stay sold.</p>
+   <div class="grid g3" style="margin:0 0 18px"><label class="f"><span>Cinema</span><select class="in" id="tc">${S.cinemas.map(x=>`<option value="${x.id}" ${x.id===tc?"selected":""}>${esc(x.n)}</option>`).join("")}</select></label>
+    <label class="f"><span>Film</span><select class="in" id="tk">${c.lineup.map(([k])=>`<option value="${esc(k)}" ${k===tk?"selected":""}>${esc(fname(k))}</option>`).join("")||"<option>Nothing on — add films under Cinemas</option>"}</select></label>
+    <label class="f"><span>Format</span><select class="in" id="tf">${(ent?ent[1]:[]).map(x=>`<option ${x===tf?"selected":""}>${esc(x)}</option>`).join("")}</select></label></div>
+   <div id="rules"></div>
+   ${tk?`<div class="row"><button class="btn g" id="radd">+ Add a date range</button><span class="sp"></span><button class="btn" id="tsv">Save times</button></div>`:""}`;
+  $("#tc").onchange=e=>{tc=e.target.value;tk=null;vTimes()};$("#tk").onchange=e=>{tk=e.target.value;tf=null;vTimes()};$("#tf").onchange=e=>{tf=e.target.value;vTimes()};
+  if(!tk)return;
+  const draw=()=>{$("#rules").innerHTML=rules.length?rules.map((r,i)=>`<div class="blk" data-i="${i}"><div class="grid g3"><label class="f"><span>From</span><input class="in" type="date" data-k="from" value="${r.from}"></label><label class="f"><span>To</span><input class="in" type="date" data-k="to" value="${r.to}"></label>
+      <label class="f"><span>Screen</span><input class="in" data-k="scr" value="${esc((r.t[0]||[])[1]||(tf==="IMAX"?"IMAX · Cinema 5":"Screen 1"))}"></label></div>
+      <div class="row" style="margin-top:10px"><div class="dw">${DN.map((d,j)=>`<button class="chip" data-d="${j}" aria-pressed="${!r.days||!r.days.length||r.days.includes(j)}">${d}</button>`).join("")}</div><span class="sp"></span><input class="in" type="time" step="300" style="width:130px" data-k="nt"><button class="btn sm g" data-add>Add time</button><button class="btn sm g" data-del>Remove range</button></div>
+      <div class="tt">${r.t.map(([h],j)=>`<span>${h}<button data-rm="${j}">×</button></span>`).join("")||'<small style="color:var(--mute)">No times yet</small>'}</div></div>`).join(""):`<p class="empty">No fixed times — the site is generating this schedule automatically.</p>`;
+    $$("#rules .blk").forEach(el=>{const r=rules[+el.dataset.i];
+      el.querySelector('[data-k=from]').onchange=e=>r.from=e.target.value;el.querySelector('[data-k=to]').onchange=e=>r.to=e.target.value;
+      el.querySelector('[data-k=scr]').onchange=e=>r.t.forEach(x=>x[1]=e.target.value);
+      el.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>{b.setAttribute("aria-pressed",b.getAttribute("aria-pressed")!=="true");r.days=[...el.querySelectorAll('[data-d][aria-pressed="true"]')].map(x=>+x.dataset.d)});
+      el.querySelector("[data-add]").onclick=()=>{const v=el.querySelector('[data-k=nt]').value;if(!/^\d\d:\d\d$/.test(v))return toast("Pick a time",1);if(!r.t.some(x=>x[0]===v))r.t.push([v,el.querySelector('[data-k=scr]').value]);r.t.sort((a,b)=>a[0].localeCompare(b[0]));draw()};
+      el.querySelector("[data-del]").onclick=()=>{rules.splice(+el.dataset.i,1);draw()};
+      el.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{r.t.splice(+b.dataset.rm,1);draw()})})};
+  draw();
+  $("#radd").onclick=()=>{const t=S.today,e=new Date(Date.parse(t)+6*864e5).toISOString().slice(0,10);rules.push({from:t,to:e,days:[],t:[]});draw()};
+  $("#tsv").onclick=run(async()=>{if(rules.some(r=>!r.t.length))throw new Error("Each date range needs at least one time");
+    S=await api("/api/admin/times",{method:"PUT",body:{cin:tc,film:tk,fmt:tf,rules}});toast("Saved — live on the site now");vTimes()})}
+
+/* ---------- prices ---------- */
+function vPrices(){const p=S.prices,b=S.basePrices;
+  $("#m").innerHTML=`<h1 class="disp">Prices</h1><p class="sub">Ticket prices in KES. Changes apply to new bookings straight away.</p>
+   <div class="card" style="max-width:640px"><div class="grid g2">
+    ${[["std","Standard seat"],["fx","3D / Atmos add-on"],["vip","Recliner add-on"],["imax","IMAX seat"]].map(([k,n])=>`<label class="f"><span>${n}</span><input class="in" type="number" min="0" max="20000" step="50" id="p_${k}" value="${p[k]}"><small class="note">Original: ${KES(b[k])}</small></label>`).join("")}
+   </div><button class="btn" id="psv" style="margin-top:16px">Save prices</button></div>
+   <div class="card" style="max-width:640px;margin-top:16px"><span class="mk">Refunds on this server</span><p>Cards (Paystack): <b>${S.refunds.card==="auto"?"automatic":"test mode"}</b><br>M-Pesa: <b>${S.refunds.mpesa==="auto"?"automatic (reversal API)":S.refunds.mpesa==="manual"?"by hand in the M-Pesa portal":"test mode"}</b></p></div>`;
+  $("#psv").onclick=run(async()=>{S=await api("/api/admin/prices",{method:"PUT",body:Object.fromEntries(["std","fx","vip","imax"].map(k=>[k,$("#p_"+k).value]))});toast("Prices saved")})}
+
+/* ---------- activity ---------- */
+async function vLog(){$("#m").innerHTML=`<h1 class="disp">Activity</h1><p class="sub">Every admin change and refund.</p><div class="log" id="lg">Loading…</div>`;
+  const r=await api("/api/admin/audit");$("#lg").innerHTML=r.log.map(l=>`<div>${new Date(l.created_at).toLocaleString("en-KE")} · <b>${esc(l.who)}</b> · ${esc(l.action)} · ${esc(l.detail)}</div>`).join("")||"Nothing yet."}
+
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeDr()});
+boot();
+</script>
+</body>
+</html>

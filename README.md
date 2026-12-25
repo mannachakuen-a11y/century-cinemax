@@ -50,3 +50,24 @@ server/mail.js            Resend + outbox (/dev/outbox in development)
 server/db.js              SQLite schema
 tests/                    API test + mock payment providers
 ```
+
+
+## Admin panel — `/admin`
+
+Sign in with `ADMIN_PIN` (dev default `admin2026`). Everything saves to the database and goes live on the site immediately.
+
+- **Orders & refunds** — revenue, search by ref / email / phone / M-Pesa code, and a *Needs attention* queue.
+  Refunding cancels the tickets (the gate scanner rejects them), frees the seats and emails the customer.
+  - Card / Apple Pay / Google Pay: refunded through Paystack's API.
+  - M-Pesa: refunded through Daraja *Transaction Reversal* when `MPESA_INITIATOR_NAME` + `MPESA_SECURITY_CREDENTIAL` are set;
+    otherwise reverse it in the M-Pesa org portal and record the reference in the panel.
+  - Orders where money arrived but the seats were lost (hold expired, amount mismatch) refund automatically
+    where the provider allows it (`AUTO_REFUND=0` turns that off).
+- **Films** — add a film (poster upload, rating, runtime, trailer, synopsis, release date), edit built-in films, hide or delete.
+  A future release date puts a film in Coming Soon.
+- **Cinemas** — what each cinema is showing, and in which formats.
+- **Showtimes** — fixed times per cinema / film / format over date ranges and weekdays. Outside those ranges the schedule is generated.
+- **Prices** — standard, 3D/Atmos add-on, recliner add-on, IMAX.
+- **Activity** — every admin change and refund.
+
+Uploaded images are stored next to the database (`data/uploads`), so on Render they live on the same persistent disk.

@@ -35,10 +35,10 @@ async function readBody(req, limit = 100 * 1024) {
     req.on("error", reject);
   });
 }
-async function readJSON(req) {
+async function readJSON(req, limit) {
   const ct = req.headers["content-type"] || "";
   if (!ct.includes("application/json")) throw new HttpError(415, "Send JSON");
-  const raw = await readBody(req);
+  const raw = await readBody(req, limit);
   try { return { json: raw.length ? JSON.parse(raw.toString("utf8")) : {}, raw }; } catch { throw new HttpError(400, "Invalid JSON"); }
 }
 

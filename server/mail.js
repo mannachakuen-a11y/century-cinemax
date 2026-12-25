@@ -51,4 +51,13 @@ function tickets(order, tix) {
   return sendMail({ to: order.email, subject: `Your tickets: ${order.film} · ${order.date}, ${order.time}`, html, attachments: tix.map((t) => ({ filename: `ticket-${t.seat}.png`, content: qrPNG(t.code) })) });
 }
 
-module.exports = { sendMail, loginCode, tickets, live, BASE };
+function refund(o, pending) {
+  const html = shell(`<p style="font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#aaa;margin:0">Refund · ${esc(o.ref)}</p>
+  <h1 style="font-size:30px;line-height:1;margin:8px 0 16px;text-transform:uppercase">${esc(o.film)}</h1>
+  <p style="font-size:14px;line-height:1.5;margin:0 0 10px">${pending ? "We've started" : "We've sent"} a refund of <b>KES ${Number(o.amount).toLocaleString("en-KE")}</b> to your ${esc(o.methodName || o.method)}.</p>
+  ${o.refund_reason ? `<p style="font-size:13px;color:#bbb;margin:0 0 10px">Reason: ${esc(o.refund_reason)}</p>` : ""}
+  <p style="font-size:12px;color:#999;line-height:1.5">${o.method === "mpesa" ? "M-Pesa refunds usually arrive within minutes." : "Card refunds can take 5–10 working days to show on your statement."} Your tickets for this booking no longer work.</p>`);
+  return sendMail({ to: o.email, subject: `Refund for ${o.film} · ${o.ref}`, html });
+}
+
+module.exports = { sendMail, loginCode, tickets, refund, live, BASE };

@@ -98,4 +98,41 @@ const paystackSigOk = (raw, sig) => {
   return h.length === String(sig).length && crypto.timingSafeEqual(Buffer.from(h), Buffer.from(String(sig)));
 };
 
-module.exports = { providerFor, methods, msisdn, stkPush, stkQuery, parseStkCallback, paystackInit, paystackVerify, paystackSigOk, MPESA, PAYSTACK };
+/* ---------- refunds ----------
+   Paystack: full refund through the API (lands on the customer's card in a few working days).
+   M-Pesa: Daraja Transaction Reversal — needs an API initiator from the M-Pesa org portal (MPESA_INITIATOR_NAME +
+   MPESA_SECURITY_CREDENTIAL). Without those, the refund is done by hand in the portal and recorded in the admin panel.
+   Simulator: refunds instantly. */
+const MPESA_REVERSAL = () => MPESA() && !!(env("MPESA_INITIATOR_NAME") && env("MPESA_SECURITY_CREDENTIAL"));
+function refundMode(order) {
+  if (order.provider === "simulator") return "auto";
+  if (order.provider === "paystack") return PAYSTACK() ? "auto" : "manual";
+  if (order.provider === "mpesa") return MPESA_REVERSAL() && order.receipt ? "auto" : "manual";
+  return "manual";
+}
+async function refund(order, resultUrl) {
+  if (order.provider === "simulator") return { state: "done", ref: "TESTRF" + order.ref };
+  if (order.provider === "paystack") {
+    const r = await fetch(PS() + "/refund", { method: "POST", headers: { Authorization: "Bearer " + env("PAYSTACK_SECRET_KEY"), "Content-Type": "application/json" }, body: JSON.stringify({ transaction: order.provider_ref, merchant_note: "Century Cinemax refund " + order.ref }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.status) throw new HttpError(502, "Paystack: " + (j.message || "refund failed"));
+    const st = j.data && j.data.status;
+    return { state: st === "processed" ? "done" : "pending", ref: String((j.data && j.data.id) || "") };
+  }
+  if (order.provider === "mpesa") {
+    const sc = env("MPESA_SHORTCODE");
+    const r = await fetch(darajaBase() + "/mpesa/reversal/v1/request", { method: "POST", headers: { Authorization: "Bearer " + (await darajaToken()), "Content-Type": "application/json" },
+      body: JSON.stringify({ Initiator: env("MPESA_INITIATOR_NAME"), SecurityCredential: env("MPESA_SECURITY_CREDENTIAL"), CommandID: "TransactionReversal", TransactionID: order.receipt, Amount: order.amount,
+        ReceiverParty: sc, RecieverIdentifierType: "11", ResultURL: resultUrl, QueueTimeOutURL: resultUrl, Remarks: "Ticket refund " + order.ref, Occasion: "Refund" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || String(j.ResponseCode) !== "0") throw new HttpError(502, "M-Pesa: " + (j.errorMessage || j.ResponseDescription || "reversal not accepted"));
+    return { state: "pending", ref: j.ConversationID || j.OriginatorConversationID || "" };
+  }
+  throw new HttpError(400, "No automatic refunds for this payment method");
+}
+function parseReversalResult(body) {
+  const r = body && body.Result; if (!r) return null;
+  return { ok: String(r.ResultCode) === "0", reason: r.ResultDesc, ref: r.TransactionID || r.ConversationID };
+}
+
+module.exports = { refund, refundMode, parseReversalResult, MPESA_REVERSAL, providerFor, methods, msisdn, stkPush, stkQuery, parseStkCallback, paystackInit, paystackVerify, paystackSigOk, MPESA, PAYSTACK };

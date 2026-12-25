@@ -33,7 +33,12 @@ CREATE TABLE IF NOT EXISTS tickets(
 CREATE INDEX IF NOT EXISTS tickets_order ON tickets(order_id);
 CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY, to_addr TEXT, subject TEXT, html TEXT, status TEXT, error TEXT, created_at INTEGER);
 CREATE TABLE IF NOT EXISTS interest(email TEXT, kind TEXT, created_at INTEGER, PRIMARY KEY(email, kind));
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT, updated_at INTEGER);
+CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, who TEXT, action TEXT, detail TEXT, created_at INTEGER);
 `);
+// columns added after launch (safe to re-run)
+{ const have = new Set(db.prepare("PRAGMA table_info(orders)").all().map((c) => c.name));
+  for (const [c, t] of [["refund_status", "TEXT"], ["refund_ref", "TEXT"], ["refund_reason", "TEXT"], ["refund_note", "TEXT"], ["refunded_at", "INTEGER"]]) if (!have.has(c)) db.exec(`ALTER TABLE orders ADD COLUMN ${c} ${t}`); }
 
 function tx(fn) {
   db.exec("BEGIN IMMEDIATE");
@@ -43,4 +48,6 @@ const one = (sql, ...a) => db.prepare(sql).get(...a);
 const all = (sql, ...a) => db.prepare(sql).all(...a);
 const run = (sql, ...a) => db.prepare(sql).run(...a);
 
-module.exports = { db, tx, one, all, run, file };
+const uploads = require("node:path").join(require("node:path").dirname(file), "uploads");
+fs.mkdirSync(uploads, { recursive: true });
+module.exports = { db, tx, one, all, run, file, uploads };

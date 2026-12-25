@@ -15,7 +15,7 @@ let tpl = fs.readFileSync(R("src", "index.template.html"), "utf8");
 const a = tpl.indexOf("/* ===== DATA"), bEnd = tpl.indexOf("\n", tpl.indexOf("const PRICE=")) + 1;
 const block = tpl.slice(a, bEnd);
 const data = new Function("DOOMSDAY", "PST", block + "\nreturn {F,CIN,LIVE,PRICE};")([], {});
-const films = {}; Object.entries(data.F).forEach(([k, f]) => (films[k] = { t: f.t, r: f.r, d: f.d || "", rel: f.rel || null, fm: f.fm || null }));
+const films = {}; Object.entries(data.F).forEach(([k, f]) => (films[k] = { t: f.t, r: f.r, d: f.d || "", rel: f.rel || null, fm: f.fm || null, g: f.g || "", s: f.s || "", yt: f.yt || "", p: f.p || "", c: f.c || null }));
 const catalog = { films, cinemas: data.CIN.map((c) => ({ id: c.id, n: c.n, f: c.f })), live: data.LIVE, price: data.PRICE };
 fs.writeFileSync(R("server", "catalog.json"), JSON.stringify(catalog, null, 1));
 
@@ -34,6 +34,10 @@ const filmsImg = {}; list("assets/posters-films").forEach((f) => (filmsImg[f.rep
 const cinemas = {}; list("assets/cinemas").forEach((f) => (cinemas[f.replace(/\.\w+$/, "")] = img("cinemas", f)));
 let out = tpl.replace("__LOGO__", logo).replace("__POSTERS__", JSON.stringify(posters)).replace("__FILMS__", JSON.stringify(filmsImg)).replace("__CINEMAS__", JSON.stringify(cinemas));
 fs.mkdirSync(R("public"), { recursive: true });
+// poster URLs for the admin panel
+if (!INLINE) { catalog.posters = {}; Object.entries(catalog.films).forEach(([k, f]) => { if (f.p && filmsImg[f.p]) catalog.posters[k] = filmsImg[f.p]; else if (k === "avengers" && posters[0]) catalog.posters[k] = posters[0]; }); fs.writeFileSync(R("server", "catalog.json"), JSON.stringify(catalog, null, 1)); }
+// admin panel
+if (!INLINE) fs.copyFileSync(R("src", "admin.html"), R("public", "admin.html"));
 // 3) favicon + home-screen icons
 let icons;
 if (INLINE) {
