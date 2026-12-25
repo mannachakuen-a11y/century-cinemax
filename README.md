@@ -1,0 +1,52 @@
+# Century Cinemax — website + booking backend
+
+Redesign of centurycinemax.co.ke with a working booking system: real seat holds, M-Pesa and card payments, emailed QR tickets, accounts, booking history and a crew gate scanner.
+
+**No npm install.** Needs Node 22.5 or newer (uses the built-in `node:sqlite`).
+
+```bash
+cp .env.example .env      # optional — everything runs in test mode without keys
+npm start                 # builds the site, then serves http://localhost:8080
+npm test                  # end-to-end API test (simulator)
+```
+
+## What works
+
+| | |
+|---|---|
+| Showtimes | `/api/schedule` per cinema for 10 days. Live times from Century's listings where known; otherwise a generated schedule. |
+| Seats | Real availability per show. Choosing seats places a **10-minute hold** — two people can't buy the same seat. |
+| Payments | **M-Pesa** STK push (Safaricom Daraja). **Card / Apple Pay / Google Pay** via Paystack's hosted checkout (card numbers never reach this server). Without keys a simulator confirms after a few seconds; numbers ending `000` are declined. |
+| Tickets | One signed QR code per seat (`CCX-REF-SEAT-SIG`), emailed through Resend, and saved in History. |
+| Accounts | Passwordless: email a 6-digit code. Guest bookings are attached to the account automatically. |
+| Gate scanner | `/#scan` → crew PIN → camera (Chrome/Android) or typed code. Every crew phone checks the same list; a ticket admits once. |
+| Help | Payment status lookup by booking reference, cancel a pending payment, membership interest list. |
+
+## Going live
+
+1. **M-Pesa** — create an app at developer.safaricom.co.ke, test on sandbox (shortcode 174379), then apply for go-live with Century's paybill/till. Set the `MPESA_*` variables. `BASE_URL` must be public HTTPS so Safaricom can reach `/api/payments/mpesa/callback`.
+2. **Cards** — Paystack account (Kenya, KES). Set `PAYSTACK_SECRET_KEY`, and add `BASE_URL/api/payments/paystack/webhook` as the webhook URL.
+3. **Email** — Resend account + verified domain. Set `RESEND_API_KEY` and `MAIL_FROM`.
+4. Set `NODE_ENV=production`, a long random `APP_SECRET` and a `STAFF_PIN`.
+5. Deploy anywhere that runs Node with a persistent disk for the SQLite file (Render blueprint in `render.yaml`, or the `Dockerfile`).
+
+Live payments should run on Century Cinemax's own merchant accounts.
+
+## Local testing of the live payment code
+
+`npm run mock` starts fake Daraja + Paystack servers on :9099 — see the comment at the top of `tests/mock-providers.js` for the env vars.
+
+## Layout
+
+```
+src/index.template.html   the whole frontend (design + app logic)
+src/qr.js                 QR encoder shared by the site and the server
+assets/                   posters, cinema photos, logo
+build.js                  → public/ (site + /img) and server/catalog.json
+server/index.js           HTTP server + routes
+server/booking.js         schedule, holds, orders, tickets
+server/payments.js        Daraja + Paystack + simulator
+server/mail.js            Resend + outbox (/dev/outbox in development)
+server/db.js              SQLite schema
+tests/                    API test + mock payment providers
+```

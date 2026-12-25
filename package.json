@@ -1,0 +1,15 @@
+{
+  "name": "century-cinemax",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Century Cinemax redesign — website + booking backend (Node, SQLite, M-Pesa Daraja, Paystack). No npm dependencies.",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "build": "node build.js",
+    "build:inline": "node build.js --inline",
+    "start": "node build.js && node --no-warnings server/index.js",
+    "dev": "node build.js && node --no-warnings --watch server/index.js",
+    "mock": "node tests/mock-providers.js",
+    "test": "node --no-warnings tests/api.test.js"
+  }
+}

@@ -1,0 +1,41 @@
+# Render blueprint (optional). SQLite needs a persistent disk, which is a paid Render feature.
+services:
+  - type: web
+    name: century-cinemax
+    runtime: node
+    buildCommand: node build.js
+    startCommand: node --no-warnings server/index.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_PATH
+        value: /var/data/cinemax.db
+      - key: APP_SECRET
+        generateValue: true
+      - key: STAFF_PIN
+        sync: false
+      - key: BASE_URL
+        sync: false
+      - key: MPESA_ENV
+        value: sandbox
+      - key: MPESA_CONSUMER_KEY
+        sync: false
+      - key: MPESA_CONSUMER_SECRET
+        sync: false
+      - key: MPESA_SHORTCODE
+        sync: false
+      - key: MPESA_PASSKEY
+        sync: false
+      - key: PAYSTACK_SECRET_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+    disk:
+      name: data
+      mountPath: /var/data
+      sizeGB: 1
